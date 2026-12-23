@@ -2,6 +2,7 @@ import { GuidePageLayout } from "@/components/site/guide-page-layout";
 import { ClosingCostCalculator } from "@/components/site/closing-cost-calculator";
 
 export const metadata = {
+  alternates: { canonical: "/sell" },
   title: "Seller Guide — Grace Choi Real Estate NY/NJ",
   description: "Sell your home fast and at the best price. Korean and English guide for NY/NJ sellers.",
 };

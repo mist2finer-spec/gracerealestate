@@ -19,6 +19,7 @@ import {
 import { useSearchStore, SearchTab } from "@/store/search-store";
 import { POPULAR_CITIES } from "@/lib/data";
 import { toast } from "sonner";
+import { BackdropImage } from "./safe-image";
 
 const TABS: { value: SearchTab; label: string }[] = [
   { value: "for-sale", label: "Buy" },
@@ -83,10 +84,9 @@ export function Hero() {
   return (
     <section className="relative overflow-visible">
       {/* Background image — z-0, content gets z-10 so dropdown can float above */}
-      <div className="absolute inset-0 z-0">
-        <img
+      <div className="absolute inset-0 z-0 bg-slate-800">
+        <BackdropImage
           src={hero.backgroundImage}
-          alt="Luxury modern home exterior at dusk"
           className="h-full w-full object-cover"
           loading="eager"
         />
@@ -134,7 +134,7 @@ export function Hero() {
               </button>
             ))}
             <div className="ml-auto hidden text-xs text-muted-foreground sm:block pr-2">
-              {searchTab === "for-sale" ? "Buying" : "Renting"} · Grace Choi Network
+              {searchTab === "for-sale" ? "Homes for sale" : "Homes for rent"} · NY &amp; NJ
             </div>
           </div>
 

@@ -2,6 +2,7 @@ import { GuidePageLayout } from "@/components/site/guide-page-layout";
 import { BuyerClosingCostCalculator } from "@/components/site/buyer-closing-cost-calculator";
 
 export const metadata = {
+  alternates: { canonical: "/buy" },
   title: "Buyer Guide — Grace Choi Real Estate NY/NJ",
   description: "Buy a home with confidence. Korean and English buyer guide for NY/NJ.",
 };

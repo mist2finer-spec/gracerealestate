@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Mail, Send, Phone, User, MessageSquare, Home, X, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useSearchStore } from "@/store/search-store";
-import { AGENTS as FALLBACK_AGENTS, formatPriceFull, Agent, PropertyListing } from "@/lib/data";
+import { formatPriceFull, Agent, PropertyListing } from "@/lib/data";
+import { AgentAvatar, SafeImage } from "./safe-image";
 import { toast } from "sonner";
 
 interface InquirySectionProps {
@@ -26,17 +27,23 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
+  // Honeypot — hidden from people, tempting to bots.
+  const [website, setWebsite] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  // When the form became visible, to tell people from scripts.
+  const shownAt = useRef(0);
+  const visible = variant === "inline" || inquiryOpen;
+  useEffect(() => {
+    if (visible) shownAt.current = Date.now();
+  }, [visible]);
 
   // Find the property this inquiry is about (if any)
   const property: PropertyListing | null = inquiryPropertyId
     ? properties.find((p) => p.id === inquiryPropertyId) || null
     : null;
   const agent: Agent | null = property
-    ? agents.find((a) => a.id === property.agentId) ||
-      FALLBACK_AGENTS.find((a) => a.id === property.agentId) ||
-      null
+    ? agents.find((a) => a.id === property.agentId) || null
     : null;
 
   // Pre-fill message with property context if we have one
@@ -46,6 +53,16 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
         property.status
       )}).\n\nCould you share more details and arrange a viewing?\n\nThanks!`
     : "";
+
+  // Offer a starter message when the dialog is opened from a listing.
+  const lastPrefill = useRef("");
+  useEffect(() => {
+    if (variant !== "dialog" || !inquiryOpen) return;
+    const previous = lastPrefill.current;
+    lastPrefill.current = defaultMsg;
+    // Only replace text the visitor hasn't touched.
+    setMessage((current) => (!current || current === previous ? defaultMsg : current));
+  }, [variant, inquiryOpen, defaultMsg]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,32 +87,25 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
           email,
           phone,
           message,
-          propertyTitle: property?.title,
-          propertyAddress: property
-            ? `${property.address}, ${property.city}, ${property.state} ${property.zip}`
-            : undefined,
-          propertyPrice: property
-            ? formatPriceFull(property.price, property.status)
-            : undefined,
-          agentName: agent?.name,
+          propertyId: property?.id,
+          website,
+          elapsedMs: shownAt.current ? Date.now() - shownAt.current : undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Failed to send inquiry");
       }
       setSubmitted(true);
       toast.success("Inquiry sent!", {
-        description:
-          data.mode === "dev"
-            ? "Logged to server (SMTP not configured)."
-            : "We'll get back to you within 24 hours.",
+        description: "Thank you — we'll be in touch soon.",
       });
       // Reset form
       setName("");
       setEmail("");
       setPhone("");
       setMessage("");
+      setWebsite("");
       // Auto-close dialog after 2.5s
       if (variant === "dialog") {
         setTimeout(() => {
@@ -135,7 +145,6 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
             email={email}
             phone={phone}
             message={message}
-            defaultMsg={defaultMsg}
             submitted={submitted}
             submitting={submitting}
             property={property}
@@ -144,6 +153,8 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
             onEmailChange={setEmail}
             onPhoneChange={setPhone}
             onMessageChange={setMessage}
+            website={website}
+            onWebsiteChange={setWebsite}
             onSubmit={handleSubmit}
             onClose={() => setInquiryOpen(false)}
             variant="dialog"
@@ -163,7 +174,6 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
             email={email}
             phone={phone}
             message={message}
-            defaultMsg={defaultMsg}
             submitted={submitted}
             submitting={submitting}
             property={property}
@@ -172,6 +182,8 @@ export function InquirySection({ variant = "inline" }: InquirySectionProps) {
             onEmailChange={setEmail}
             onPhoneChange={setPhone}
             onMessageChange={setMessage}
+            website={website}
+            onWebsiteChange={setWebsite}
             onSubmit={handleSubmit}
             variant="inline"
           />
@@ -186,7 +198,7 @@ interface FormContentProps {
   email: string;
   phone: string;
   message: string;
-  defaultMsg: string;
+  website: string;
   submitted: boolean;
   submitting: boolean;
   property: PropertyListing | null;
@@ -195,6 +207,7 @@ interface FormContentProps {
   onEmailChange: (v: string) => void;
   onPhoneChange: (v: string) => void;
   onMessageChange: (v: string) => void;
+  onWebsiteChange: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   onClose?: () => void;
   variant: "inline" | "dialog";
@@ -205,7 +218,7 @@ function InquiryFormContent({
   email,
   phone,
   message,
-  defaultMsg,
+  website,
   submitted,
   submitting,
   property,
@@ -214,14 +227,13 @@ function InquiryFormContent({
   onEmailChange,
   onPhoneChange,
   onMessageChange,
+  onWebsiteChange,
   onSubmit,
   onClose,
   variant,
 }: FormContentProps) {
-  // Initialise the message on first render if it's empty + we have a default
-  if (!message && defaultMsg) {
-    onMessageChange(defaultMsg);
-  }
+  // The inline and dialog forms can be on the page together, so ids must differ.
+  const uid = useId();
 
   if (submitted) {
     return (
@@ -231,9 +243,8 @@ function InquiryFormContent({
         </div>
         <h3 className="mt-4 font-display text-2xl font-bold">Inquiry sent!</h3>
         <p className="mt-2 max-w-md text-sm text-muted-foreground">
-          Thanks for reaching out. {agent ? `${agent.name} ` : "An agent "}will
-          get back to you within 24 hours. Check your inbox (and spam folder)
-          for a reply.
+          Thanks for reaching out. {agent ? agent.name : "We"} will get back
+          to you soon. Check your inbox (and spam folder) for a reply.
         </p>
         {variant === "dialog" && onClose && (
           <Button onClick={onClose} className="mt-6">
@@ -245,7 +256,7 @@ function InquiryFormContent({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5">
+    <form onSubmit={onSubmit} className="relative space-y-5">
       {/* Header */}
       <div>
         <div className="flex items-start justify-between gap-3">
@@ -258,7 +269,7 @@ function InquiryFormContent({
                 Send an inquiry
               </h3>
               <p className="text-xs text-muted-foreground sm:text-sm">
-                Reach the listing agent directly — we&apos;ll respond within 24 hours.
+                Questions about a property, buying, or selling? We&apos;ll get back to you soon.
               </p>
             </div>
           </div>
@@ -280,9 +291,9 @@ function InquiryFormContent({
       {/* Property context card */}
       {property && (
         <div className="flex items-center gap-3 rounded-lg border border-border bg-background p-3">
-          <img
+          <SafeImage
             src={property.image}
-            alt={property.title}
+            alt=""
             className="h-12 w-16 shrink-0 rounded object-cover"
           />
           <div className="min-w-0 flex-1">
@@ -300,11 +311,7 @@ function InquiryFormContent({
       {/* Agent badge */}
       {agent && (
         <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-          <img
-            src={agent.image}
-            alt={agent.name}
-            className="h-8 w-8 rounded-full object-cover"
-          />
+          <AgentAvatar name={agent.name} image={agent.image} className="h-8 w-8 text-xs" />
           <div className="min-w-0 flex-1">
             <div className="font-semibold">{agent.name}</div>
             <div className="text-xs text-muted-foreground">{agent.title}</div>
@@ -325,45 +332,49 @@ function InquiryFormContent({
       {/* Form fields */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <Label htmlFor="inq-name" className="text-xs">
+          <Label htmlFor={`${uid}-name`} className="text-xs">
             <User className="inline h-3 w-3 mr-1" />
             Your name *
           </Label>
           <Input
-            id="inq-name"
+            id={`${uid}-name`}
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder="Jane Doe"
             required
+            maxLength={100}
+            autoComplete="name"
             className="mt-1"
           />
         </div>
         <div>
-          <Label htmlFor="inq-email" className="text-xs">
+          <Label htmlFor={`${uid}-email`} className="text-xs">
             <Mail className="inline h-3 w-3 mr-1" />
             Email *
           </Label>
           <Input
-            id="inq-email"
+            id={`${uid}-email`}
             type="email"
             value={email}
             onChange={(e) => onEmailChange(e.target.value)}
             placeholder="jane@example.com"
             required
+            maxLength={200}
+            autoComplete="email"
             className="mt-1"
           />
         </div>
         <div>
-          <Label htmlFor="inq-phone" className="text-xs">
+          <Label htmlFor={`${uid}-phone`} className="text-xs">
             <Phone className="inline h-3 w-3 mr-1" />
             Phone (optional)
           </Label>
           <Input
-            id="inq-phone"
+            id={`${uid}-phone`}
             type="tel"
             value={phone}
             onChange={(e) => onPhoneChange(e.target.value)}
-            placeholder="(212) 555-0123"
+            placeholder="(201) 555-0123"
             className="mt-1"
           />
         </div>
@@ -371,25 +382,40 @@ function InquiryFormContent({
           <div className="flex items-end">
             <div className="text-xs text-muted-foreground">
               <Home className="inline h-3 w-3 mr-1" />
-              Your inquiry goes directly to {agent?.name ?? "the listing agent"}.
+              Your inquiry goes directly to {agent?.name ?? "Grace Choi"}.
             </div>
           </div>
         )}
       </div>
 
       <div>
-        <Label htmlFor="inq-msg" className="text-xs">
+        <Label htmlFor={`${uid}-msg`} className="text-xs">
           <MessageSquare className="inline h-3 w-3 mr-1" />
           Message *
         </Label>
         <Textarea
-          id="inq-msg"
+          id={`${uid}-msg`}
           value={message}
           onChange={(e) => onMessageChange(e.target.value)}
           placeholder="Tell us what you're looking for, your timeline, preferred viewing times..."
           required
+          maxLength={5000}
           rows={variant === "dialog" ? 6 : 5}
           className="mt-1 min-h-[120px]"
+        />
+      </div>
+
+      {/* Honeypot: off-screen and skipped by keyboard + screen readers. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor={`${uid}-website`}>Website (leave this empty)</label>
+        <input
+          id={`${uid}-website`}
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => onWebsiteChange(e.target.value)}
         />
       </div>
 

@@ -49,7 +49,7 @@ const GUIDE_TABS: GuideTab[] = [
     label: "Mortgage",
     href: "/mortgage",
     icon: Landmark,
-    description: "Rates, calculators, and pre-approval in under 24 hours.",
+    description: "Rates, monthly payments, and how pre-approval works.",
   },
   {
     slug: "townhouse-condo",

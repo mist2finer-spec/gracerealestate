@@ -39,10 +39,7 @@ import {
 import { useSearchStore } from "@/store/search-store";
 import { Agent } from "@/lib/data";
 import { toast } from "sonner";
-
-// Default image for new agents (placeholder portrait)
-const DEFAULT_AGENT_IMAGE =
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/86f745a3253a.jpg";
+import { AgentAvatar } from "./safe-image";
 
 interface AgentFormState {
   id?: string;
@@ -64,7 +61,7 @@ const EMPTY_FORM: AgentFormState = {
   email: "",
   image: "",
   sales: "0",
-  rating: "5.0",
+  rating: "0",
   specialties: "",
   office: "",
 };
@@ -116,7 +113,7 @@ export function AgentManagerInline() {
       title: editForm.title || "Real Estate Agent",
       phone: editForm.phone,
       email: editForm.email,
-      image: editForm.image || DEFAULT_AGENT_IMAGE,
+      image: editForm.image.trim(),
       sales: Number(editForm.sales) || 0,
       rating: Math.min(5, Math.max(0, Number(editForm.rating) || 0)),
       specialties: editForm.specialties
@@ -187,10 +184,10 @@ export function AgentManagerInline() {
           {agents.map((agent) => (
             <Card key={agent.id} className="overflow-hidden p-0">
               <div className="relative aspect-[4/5] overflow-hidden bg-secondary">
-                <img
-                  src={agent.image}
-                  alt={agent.name}
-                  className="h-full w-full object-cover"
+                <AgentAvatar
+                  name={agent.name}
+                  image={agent.image}
+                  className="h-full w-full rounded-none text-2xl"
                 />
                 <div className="absolute inset-x-0 top-0 flex justify-between p-2">
                   <Badge className="gap-1 bg-white/95 text-foreground hover:bg-white">
@@ -257,7 +254,7 @@ export function AgentManagerInline() {
 
       <p className="text-xs text-muted-foreground">
         {agents.length} agent{agents.length === 1 ? "" : "s"} total · Changes
-        persist in your browser via localStorage.
+        are saved to the server automatically.
       </p>
 
       {/* ============ EDIT / ADD DIALOG ============ */}
@@ -278,10 +275,10 @@ export function AgentManagerInline() {
             <form onSubmit={handleSave} className="space-y-3">
               {/* Image preview */}
               <div className="flex items-center gap-3">
-                <img
-                  src={editForm.image || DEFAULT_AGENT_IMAGE}
-                  alt="Preview"
-                  className="h-20 w-20 rounded-full border border-border object-cover"
+                <AgentAvatar
+                  name={editForm.name || "?"}
+                  image={editForm.image}
+                  className="h-20 w-20 border border-border text-xl"
                 />
                 <div className="flex-1">
                   <Label className="text-xs">Photo URL</Label>

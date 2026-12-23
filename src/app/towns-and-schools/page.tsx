@@ -5,10 +5,9 @@ import { ArrowLeft, MapPin, School, BarChart3, Building2 } from "lucide-react";
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
 import { WhyUs } from "@/components/site/why-us";
-import { AdminPanel } from "@/components/site/admin-panel";
-import { ContentEditorPanel } from "@/components/site/content-editor-panel";
 import { InquirySection } from "@/components/site/inquiry-section";
 import { TownMap } from "@/components/site/town-map";
+import { BackdropImage } from "@/components/site/safe-image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useSearchStore } from "@/store/search-store";
@@ -21,10 +20,10 @@ export default function TownsAndSchoolsPage() {
         {/* Hero */}
         <section className="relative overflow-hidden bg-foreground text-background">
           <div className="absolute inset-0 z-0">
-            <img
+            <BackdropImage
               src="https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/86de6931631a.jpg"
-              alt="New Jersey towns and schools"
               className="h-full w-full object-cover opacity-30"
+              loading="eager"
             />
             <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/70 to-black/85" />
           </div>
@@ -141,9 +140,6 @@ export default function TownsAndSchoolsPage() {
       </main>
 
       <Footer />
-      <AdminPanel />
-      <ContentEditorPanel />
-      <InquirySection variant="dialog" />
     </div>
   );
 }

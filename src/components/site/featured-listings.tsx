@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Heart, Filter, X, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PropertyCard } from "./property-card";
-import { PropertyDetailDialog } from "./property-detail-dialog";
 import { useSearchStore, ListingFilter } from "@/store/search-store";
 
 const FILTERS: { value: ListingFilter; label: string }[] = [
@@ -15,6 +14,8 @@ const FILTERS: { value: ListingFilter; label: string }[] = [
   { value: "new", label: "New" },
 ];
 
+const PAGE_SIZE = 8;
+
 export function FeaturedListings() {
   const {
     listingFilter,
@@ -23,8 +24,6 @@ export function FeaturedListings() {
     propertyType,
     priceRange,
     resetFilters,
-    selectedPropertyId,
-    setSelectedProperty,
     favorites,
     properties,
   } = useSearchStore();
@@ -71,6 +70,12 @@ export function FeaturedListings() {
     return list;
   }, [properties, listingFilter, propertyType, location, priceRange]);
 
+  // Show a page at a time; any filter change starts again from the first page.
+  const filterKey = `${listingFilter}|${propertyType}|${location}|${priceRange}`;
+  const [paging, setPaging] = useState({ key: filterKey, count: PAGE_SIZE });
+  const visibleCount = paging.key === filterKey ? paging.count : PAGE_SIZE;
+  const visible = filtered.slice(0, visibleCount);
+
   const hasActiveFilters =
     listingFilter !== "all" ||
     !!location ||
@@ -89,12 +94,12 @@ export function FeaturedListings() {
             <h2 className="mt-2 font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
               {hasActiveFilters
                 ? `${filtered.length} matching ${filtered.length === 1 ? "property" : "properties"}`
-                : "Handpicked homes just for you"}
+                : "Current listings"}
             </h2>
             <p className="mt-2 text-muted-foreground">
               {hasActiveFilters && location
                 ? `Showing results near ${location}.`
-                : "Updated daily from our trusted agent network."}
+                : "Homes, condos, land, and commercial space across New York and New Jersey."}
             </p>
           </div>
 
@@ -119,7 +124,7 @@ export function FeaturedListings() {
                   Interested in any of these properties?
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  Send an inquiry and the listing agent will respond within 24 hours.
+                  Send an inquiry and we&apos;ll get back to you as soon as we can.
                 </div>
               </div>
             </div>
@@ -162,19 +167,29 @@ export function FeaturedListings() {
               Clear filters
             </Button>
           )}
-
-          <div className="ml-auto hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-            <Filter className="h-3.5 w-3.5" />
-            Sorted by: <span className="font-medium text-foreground">Newest first</span>
-          </div>
         </div>
 
         {/* Grid */}
         {filtered.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((p) => (
+            {visible.map((p) => (
               <PropertyCard key={p.id} property={p} />
             ))}
+          </div>
+        ) : properties.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background py-16 text-center">
+            <h3 className="font-display text-lg font-semibold">New listings coming soon</h3>
+            <p className="mt-1 max-w-md text-sm text-muted-foreground">
+              Tell us what you&apos;re looking for and we&apos;ll send matching
+              homes as soon as they come on the market.
+            </p>
+            <Button
+              onClick={() => useSearchStore.getState().openInquiry(null)}
+              className="mt-4 gap-1.5"
+            >
+              <Mail className="h-4 w-4" />
+              Send an inquiry
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background py-16 text-center">
@@ -192,20 +207,20 @@ export function FeaturedListings() {
         )}
 
         {/* Load more */}
-        {filtered.length > 0 && (
+        {filtered.length > visible.length && (
           <div className="mt-10 flex justify-center">
-            <Button size="lg" variant="outline">
-              Load more listings
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() =>
+                setPaging({ key: filterKey, count: visibleCount + PAGE_SIZE })
+              }
+            >
+              Show more listings ({filtered.length - visible.length} more)
             </Button>
           </div>
         )}
       </div>
-
-      {/* Detail dialog */}
-      <PropertyDetailDialog
-        propertyId={selectedPropertyId}
-        onClose={() => setSelectedProperty(null)}
-      />
     </section>
   );
 }

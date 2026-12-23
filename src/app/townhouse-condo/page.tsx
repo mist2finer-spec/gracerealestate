@@ -1,6 +1,7 @@
 import { GuidePageLayout } from "@/components/site/guide-page-layout";
 
 export const metadata = {
+  alternates: { canonical: "/townhouse-condo" },
   title: "Townhouse & Condo Guide — Grace Choi Real Estate NY/NJ",
   description: "Townhomes, condos, and co-ops explained for NY/NJ buyers.",
 };

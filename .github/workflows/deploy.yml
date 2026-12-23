@@ -48,33 +48,29 @@ jobs:
         if: steps.check_secrets.outputs.skip != 'true'
         run: bun install --frozen-lockfile
 
-      - name: 🧹 Lint
-        if: steps.check_secrets.outputs.skip != 'true'
-        run: bun run lint
-
       - name: 🚀 Install Vercel CLI
         if: steps.check_secrets.outputs.skip != 'true'
         run: bun add -g vercel
 
-      - name: 🔗 Link project (if not linked)
+      # Environment variables (ADMIN_PASSWORD, DATABASE_URL, SMTP_*, …) live in
+      # the Vercel project settings; `vercel pull` brings them into the build.
+      - name: 🔗 Pull Vercel project settings
         if: steps.check_secrets.outputs.skip != 'true'
-        run: |
-          if [ ! -f .vercel/project.json ]; then
-            vercel link --yes --token=${{ secrets.VERCEL_TOKEN }}
-          fi
-
-      - name: 🏗️ Build with Vercel
-        # Use 'bun run build' instead of 'vercel build' so that the prisma
-        # generate step (now part of the build script in package.json) runs
-        # before Next.js tries to import the Prisma client.
-        if: steps.check_secrets.outputs.skip != 'true'
-        run: bun run build
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
-          ESTATA_ADMIN_PASSWORD: ${{ secrets.ESTATA_ADMIN_PASSWORD }}
-          NEXT_TELEMETRY_DISABLED: "1"
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: 🏗️ Build
+        if: steps.check_secrets.outputs.skip != 'true'
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
       - name: 🚀 Deploy to production
         if: steps.check_secrets.outputs.skip != 'true'
         run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

@@ -32,16 +32,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useSearchStore } from "@/store/search-store";
 import { toast } from "sonner";
-
-/**
- * ContentEditorPanel — page-level mount.
- * Renders nothing visually; the actual editor is shown inline inside the
- * AdminPanel sheet when adminTab === "content". This component exists so
- * page.tsx can mount it without conditional logic.
- */
-export function ContentEditorPanel() {
-  return null;
-}
+import { AgentAvatar, SafeImage } from "./safe-image";
 
 /** Sub-section accordion — user-friendly collapsible sections */
 function Section({
@@ -124,7 +115,7 @@ function ImageField({
           className="flex-1"
         />
         {value && (
-          <img
+          <SafeImage
             src={value}
             alt="Preview"
             className="h-9 w-12 shrink-0 rounded border border-border object-cover"
@@ -153,7 +144,7 @@ export function ContentEditorInline() {
   const handleReset = () => {
     if (
       confirm(
-        "Reset ALL site content (hero, stats, categories, agents, insights, CTA, footer) back to defaults? Your custom listings will be preserved."
+        "Reset ALL site content (hero, stats, categories, agents, guides, CTA, footer) back to the defaults? This replaces what is on the live site and cannot be undone. Your listings are kept."
       )
     ) {
       resetContentToSeed();
@@ -174,8 +165,8 @@ export function ContentEditorInline() {
               Edit your website content
             </div>
             <div className="text-xs text-muted-foreground">
-              All changes save automatically and appear instantly on the live
-              site. Edits persist in your browser.
+              Changes are saved to the server automatically and appear on the
+              live site within a few seconds.
             </div>
           </div>
         </div>
@@ -417,11 +408,7 @@ export function ContentEditorInline() {
               className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 sm:grid-cols-2"
             >
               <div className="flex items-center gap-2 sm:col-span-2">
-                <img
-                  src={agent.image}
-                  alt={agent.name}
-                  className="h-12 w-12 rounded-full object-cover"
-                />
+                <AgentAvatar name={agent.name} image={agent.image} className="h-12 w-12" />
                 <div className="font-semibold">{agent.name}</div>
               </div>
               <div>
@@ -613,9 +600,9 @@ export function ContentEditorInline() {
               className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 sm:grid-cols-2"
             >
               <div className="sm:col-span-2 flex items-center gap-2">
-                <img
+                <SafeImage
                   src={article.image}
-                  alt={article.title}
+                  alt=""
                   className="h-10 w-14 rounded object-cover"
                 />
                 <Badge variant="outline" className="text-xs">
@@ -645,9 +632,19 @@ export function ContentEditorInline() {
                   rows={2}
                 />
               </div>
+              <div className="sm:col-span-2">
+                <Label className="text-xs">Link (page it opens, e.g. /buy or https://…)</Label>
+                <Input
+                  value={article.href ?? ""}
+                  onChange={(e) =>
+                    updateInsightArticle(article.id, { href: e.target.value.trim() })
+                  }
+                  placeholder="/buy"
+                />
+              </div>
               <div>
                 <Label className="text-xs">
-                  <Calendar className="inline h-3 w-3" /> Date
+                  <Calendar className="inline h-3 w-3" /> Date (optional)
                 </Label>
                 <Input
                   value={article.date}
@@ -658,7 +655,7 @@ export function ContentEditorInline() {
               </div>
               <div>
                 <Label className="text-xs">
-                  <Clock className="inline h-3 w-3" /> Read time
+                  <Clock className="inline h-3 w-3" /> Read time (optional)
                 </Label>
                 <Input
                   value={article.readTime}
@@ -791,7 +788,7 @@ export function ContentEditorInline() {
       <Section
         title="Footer"
         icon={Type}
-        description="Brand description, newsletter text, phone, legal text"
+        description="Brand description, phone, email, legal text"
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Brand description" full>
@@ -801,20 +798,11 @@ export function ContentEditorInline() {
               rows={3}
             />
           </Field>
-          <Field label="Newsletter title">
+          <Field label="Contact email (shown in footer)">
             <Input
-              value={siteContent.footer.newsletterTitle}
-              onChange={(e) =>
-                updateFooter({ newsletterTitle: e.target.value })
-              }
-            />
-          </Field>
-          <Field label="Newsletter subtitle">
-            <Input
-              value={siteContent.footer.newsletterSubtitle}
-              onChange={(e) =>
-                updateFooter({ newsletterSubtitle: e.target.value })
-              }
+              type="email"
+              value={siteContent.footer.email}
+              onChange={(e) => updateFooter({ email: e.target.value })}
             />
           </Field>
           <Field label="Phone number (shown in header + footer)">
@@ -857,8 +845,8 @@ export function ContentEditorInline() {
         <Eye className="h-4 w-4 text-emerald-600" />
         <div>
           <strong>All changes are saved automatically.</strong>{" "}
-          Close this panel to view the live site. Edits persist across reloads
-          (stored in your browser).
+          Close this panel to view the live site. Edits are stored on the
+          server, so every visitor sees them.
         </div>
       </div>
     </div>
@@ -946,7 +934,7 @@ function GuidePagesEditor() {
                   className="flex-1"
                 />
                 {guide.heroImage && (
-                  <img
+                  <SafeImage
                     src={guide.heroImage}
                     alt="Preview"
                     className="h-9 w-12 shrink-0 rounded border border-border object-cover"

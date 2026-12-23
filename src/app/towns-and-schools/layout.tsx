@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/towns-and-schools" },
   title: "NJ Towns & Schools — Interactive Map | Grace Choi Real Estate",
   description:
     "Browse Bergen County, NJ towns on an interactive map. Click any town to view schools, demographics, transportation, and real estate info. Served by Grace Choi Real Estate.",

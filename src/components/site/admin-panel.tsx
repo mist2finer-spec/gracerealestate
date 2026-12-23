@@ -10,10 +10,12 @@ import {
   Search,
   X,
   Save,
-  RotateCcw,
   ShieldCheck,
   Database,
   Eye,
+  Check,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,9 +65,11 @@ import { Separator } from "@/components/ui/separator";
 import { useSearchStore } from "@/store/search-store";
 import { ContentEditorInline } from "@/components/site/content-editor-panel";
 import { AgentManagerInline } from "@/components/site/agent-manager";
+import { InquiryInbox } from "@/components/site/inquiry-inbox";
+import { SafeImage } from "@/components/site/safe-image";
 import {
-  AGENTS,
   formatPrice,
+  listingHref,
   PropertyListing,
   ListingStatus,
   ListingType,
@@ -87,10 +91,6 @@ const LISTING_STATUSES: { value: ListingStatus; label: string }[] = [
   { value: "for-rent", label: "For Rent" },
 ];
 
-// Default image if user doesn't provide one
-const DEFAULT_IMAGE =
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/98695e19f9f5.jpg";
-
 interface EditFormState {
   id?: string;
   title: string;
@@ -107,10 +107,13 @@ interface EditFormState {
   lotSize: string;
   yearBuilt: string;
   image: string;
+  /** Extra photo URLs, one per line. */
+  gallery: string;
   description: string;
   amenities: string;
   featured: boolean;
   isNew: boolean;
+  sample: boolean;
   agentId: string;
 }
 
@@ -129,11 +132,13 @@ const EMPTY_FORM: EditFormState = {
   lotSize: "",
   yearBuilt: "",
   image: "",
+  gallery: "",
   description: "",
   amenities: "",
   featured: false,
   isNew: false,
-  agentId: "a1",
+  sample: false,
+  agentId: "",
 };
 
 export function AdminPanel() {
@@ -149,13 +154,18 @@ export function AdminPanel() {
     setAdminTab,
     updateProperty,
     deleteProperty,
-    resetToSeed,
+    removeSampleProperties,
+    saveStatus,
+    saveError,
+    requestSave,
   } = useSearchStore();
   // Read live agents from store (so the dropdown reflects admin add/delete)
   const liveAgents = useSearchStore((s) => s.siteContent.agents);
 
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [confirmRemoveSamples, setConfirmRemoveSamples] = useState(false);
 
   // Edit/Add dialog
   const [editingForm, setEditingForm] = useState<EditFormState | null>(null);
@@ -189,22 +199,25 @@ export function AdminPanel() {
     );
   }, [properties, tableSearch]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (login(password)) {
-      toast.success("Welcome back, Admin", {
-        description: "You now have access to property management.",
+    if (loggingIn || !password) return;
+    setLoggingIn(true);
+    const result = await login(password);
+    setLoggingIn(false);
+    if (result.ok) {
+      toast.success("Signed in", {
+        description: "Changes you make are saved to the live site.",
       });
       setPassword("");
       setLoginError("");
     } else {
-      setLoginError("Incorrect password. Try again.");
-      toast.error("Login failed", { description: "Incorrect admin password." });
+      setLoginError(result.error ?? "Sign in failed.");
     }
   };
 
   const openAdd = () => {
-    setEditingForm({ ...EMPTY_FORM });
+    setEditingForm({ ...EMPTY_FORM, agentId: liveAgents[0]?.id ?? "" });
     setEditOpen(true);
   };
 
@@ -225,10 +238,12 @@ export function AdminPanel() {
       lotSize: p.lotSize ?? "",
       yearBuilt: String(p.yearBuilt),
       image: p.image,
+      gallery: p.gallery.filter((src) => src && src !== p.image).join("\n"),
       description: p.description,
       amenities: p.amenities.join(", "),
       featured: !!p.featured,
       isNew: !!p.isNew,
+      sample: !!p.sample,
       agentId: p.agentId,
     });
     setEditOpen(true);
@@ -252,9 +267,14 @@ export function AdminPanel() {
       return;
     }
 
-    const gallery = editingForm.image
-      ? [editingForm.image]
-      : [DEFAULT_IMAGE];
+    const image = editingForm.image.trim();
+    const gallery = Array.from(
+      new Set(
+        [image, ...editingForm.gallery.split(/\r?\n/).map((src) => src.trim())].filter(
+          Boolean
+        )
+      )
+    );
 
     const payload = {
       title: editingForm.title,
@@ -270,7 +290,7 @@ export function AdminPanel() {
       sqft: Number(editingForm.sqft) || 0,
       lotSize: editingForm.lotSize || undefined,
       yearBuilt: Number(editingForm.yearBuilt) || 0,
-      image: editingForm.image || DEFAULT_IMAGE,
+      image,
       gallery,
       description: editingForm.description,
       amenities: editingForm.amenities
@@ -279,6 +299,7 @@ export function AdminPanel() {
         .filter(Boolean),
       featured: editingForm.featured,
       isNew: editingForm.isNew,
+      sample: editingForm.sample,
       agentId: editingForm.agentId,
     };
 
@@ -291,7 +312,7 @@ export function AdminPanel() {
       } else {
         const id = addProperty(payload);
         toast.success("Property added", {
-          description: `New ${payload.type} listing created with ID ${id}.`,
+          description: `${payload.title} is now on the site (${id}).`,
         });
       }
       setEditOpen(false);
@@ -312,10 +333,12 @@ export function AdminPanel() {
     });
   };
 
-  const handleReset = () => {
-    resetToSeed();
-    toast("Catalog reset", {
-      description: "Restored to the original NY/NJ demo listings.",
+  const sampleCount = properties.filter((p) => p.sample).length;
+  const handleRemoveSamples = () => {
+    removeSampleProperties();
+    setConfirmRemoveSamples(false);
+    toast.success("Sample listings removed", {
+      description: "Only your own listings remain on the site.",
     });
   };
 
@@ -382,13 +405,26 @@ export function AdminPanel() {
                     >
                       Site Content
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminTab("inquiries")}
+                      className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        adminTab === "inquiries"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Inquiries
+                    </button>
                   </div>
+                  <SaveIndicator status={saveStatus} error={saveError} onRetry={requestSave} />
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => {
-                      logout();
-                      toast("Logged out", { description: "Admin session ended." });
+                      void logout().then(() =>
+                        toast("Signed out", { description: "Admin session ended." })
+                      );
                     }}
                     className="gap-1.5 text-muted-foreground"
                   >
@@ -430,26 +466,22 @@ export function AdminPanel() {
                       setLoginError("");
                     }}
                     placeholder="Enter admin password"
+                    autoComplete="current-password"
                     autoFocus
                   />
                   {loginError && (
                     <p className="mt-1.5 text-xs text-destructive">{loginError}</p>
                   )}
                 </div>
-                <Button type="submit" className="w-full" size="lg">
-                  <Lock className="mr-1.5 h-4 w-4" />
+                <Button type="submit" className="w-full" size="lg" disabled={loggingIn}>
+                  {loggingIn ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Lock className="mr-1.5 h-4 w-4" />
+                  )}
                   Sign In
                 </Button>
               </form>
-              <div className="rounded-md border border-border bg-secondary/50 p-3 text-xs text-muted-foreground">
-                <p className="font-semibold text-foreground">Demo credentials</p>
-                <p className="mt-1">
-                  Password: <code className="rounded bg-background px-1 py-0.5">estata-admin-2024</code>
-                </p>
-                <p className="mt-1.5 text-[11px]">
-                  For production deployments, replace with NextAuth + a real database.
-                </p>
-              </div>
             </div>
           </div>
         ) : adminTab === "agents" ? (
@@ -458,6 +490,9 @@ export function AdminPanel() {
         ) : adminTab === "content" ? (
           /* ============ CONTENT EDITOR (renders inside this sheet via ContentEditorPanel mount) ============ */
           <ContentEditorInline />
+        ) : adminTab === "inquiries" ? (
+          /* ============ INQUIRY INBOX ============ */
+          <InquiryInbox />
         ) : (
           /* ============ ADMIN DASHBOARD (listings) ============ */
           <div className="flex flex-col gap-6 p-6">
@@ -468,6 +503,15 @@ export function AdminPanel() {
               <StatCard label="For Rent" value={String(totalForRent)} />
               <StatCard label="Featured" value={String(totalFeatured)} />
             </div>
+
+            {sampleCount > 0 && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <strong className="font-semibold">Sample listings are showing.</strong>{" "}
+                {sampleCount} placeholder {sampleCount === 1 ? "listing is" : "listings are"}{" "}
+                on the site, labelled &ldquo;Sample&rdquo; and hidden from search
+                engines. Add your own listings, then remove the samples.
+              </div>
+            )}
 
             {/* Region notice */}
             <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-foreground">
@@ -484,15 +528,17 @@ export function AdminPanel() {
                 <Plus className="mr-1.5 h-4 w-4" />
                 Add Property
               </Button>
-              <Button
-                onClick={handleReset}
-                size="sm"
-                variant="outline"
-                className="gap-1.5"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset to seed
-              </Button>
+              {sampleCount > 0 && (
+                <Button
+                  onClick={() => setConfirmRemoveSamples(true)}
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove {sampleCount} sample {sampleCount === 1 ? "listing" : "listings"}
+                </Button>
+              )}
               <div className="relative ml-auto">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -529,14 +575,20 @@ export function AdminPanel() {
                       <TableRow key={p.id}>
                         <TableCell>
                           <div className="flex items-center gap-3">
-                            <img
+                            <SafeImage
                               src={p.image}
-                              alt={p.title}
-                              className="h-12 w-16 rounded object-cover"
-                              loading="lazy"
+                              alt=""
+                              className="h-12 w-16 shrink-0 rounded object-cover"
                             />
                             <div className="min-w-0">
-                              <div className="truncate font-medium">{p.title}</div>
+                              <div className="truncate font-medium">
+                                {p.title}
+                                {p.sample && (
+                                  <Badge variant="outline" className="ml-2 align-middle text-[10px]">
+                                    Sample
+                                  </Badge>
+                                )}
+                              </div>
                               <div className="truncate text-xs text-muted-foreground">
                                 {p.beds > 0 ? `${p.beds}bd` : "—"} ·{" "}
                                 {p.baths > 0 ? `${p.baths}ba` : "—"} ·{" "}
@@ -571,18 +623,16 @@ export function AdminPanel() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex gap-1">
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={() => {
-                                useSearchStore.getState().setSelectedProperty(p.id);
-                                useSearchStore.getState().setAdminOpen(false);
-                              }}
-                              aria-label="Preview listing"
-                              title="Preview"
-                            >
-                              <Eye className="h-4 w-4" />
+                            <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+                              <a
+                                href={listingHref(p)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Open listing page in a new tab"
+                                title="View page"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </a>
                             </Button>
                             <Button
                               size="icon"
@@ -615,7 +665,8 @@ export function AdminPanel() {
 
             <p className="text-xs text-muted-foreground">
               Showing {filteredProperties.length} of {properties.length} listings ·
-              Changes persist in your browser via localStorage.
+              Changes are saved to the server automatically and appear on the
+              live site within a few seconds.
             </p>
           </div>
         )}
@@ -843,12 +894,23 @@ export function AdminPanel() {
                     placeholder="https://example.com/photo.jpg"
                   />
                   {editingForm.image && (
-                    <img
+                    <SafeImage
                       src={editingForm.image}
                       alt="Preview"
                       className="mt-2 h-24 w-full rounded object-cover"
                     />
                   )}
+                </Field>
+
+                <Field label="More photo URLs (one per line)" full>
+                  <textarea
+                    className="flex min-h-[72px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    value={editingForm.gallery}
+                    onChange={(e) =>
+                      setEditingForm({ ...editingForm, gallery: e.target.value })
+                    }
+                    placeholder={"https://example.com/kitchen.jpg\nhttps://example.com/yard.jpg"}
+                  />
                 </Field>
 
                 <Field label="Description" full>
@@ -894,6 +956,17 @@ export function AdminPanel() {
                       className="h-4 w-4 rounded border-input"
                     />
                     Mark as New
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={editingForm.sample}
+                      onChange={(e) =>
+                        setEditingForm({ ...editingForm, sample: e.target.checked })
+                      }
+                      className="h-4 w-4 rounded border-input"
+                    />
+                    Sample (placeholder, hidden from search engines)
                   </label>
                 </div>
               </div>
@@ -946,7 +1019,74 @@ export function AdminPanel() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ============ REMOVE SAMPLES CONFIRMATION ============ */}
+      <AlertDialog open={confirmRemoveSamples} onOpenChange={setConfirmRemoveSamples}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove all sample listings?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the {sampleCount} placeholder{" "}
+              {sampleCount === 1 ? "listing" : "listings"} that came with the site.
+              Listings you added yourself are kept. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleRemoveSamples}
+            >
+              Remove samples
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
+  );
+}
+
+function SaveIndicator({
+  status,
+  error,
+  onRetry,
+}: {
+  status: "idle" | "saving" | "saved" | "error";
+  error: string | null;
+  onRetry: () => void;
+}) {
+  if (status === "idle") return null;
+  if (status === "error") {
+    return (
+      <button
+        type="button"
+        onClick={onRetry}
+        title={error ?? undefined}
+        className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive"
+      >
+        <AlertTriangle className="h-3.5 w-3.5" />
+        Not saved — retry
+      </button>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      {status === "saving" ? (
+        <>
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          Saving…
+        </>
+      ) : (
+        <>
+          <Check className="h-3.5 w-3.5 text-emerald-600" />
+          Saved
+        </>
+      )}
+    </span>
   );
 }
 
