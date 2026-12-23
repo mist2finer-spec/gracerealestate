@@ -33,14 +33,11 @@ Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
 
-# Sandbox-only files
-.zscripts
-.z-ai-config
-skills
-download
-screenshots
-scripts/images
-worklog.md
-dev.log
-dev.out.log
-server.log
+# Local data store
+.data
+
+# Not needed in the image
+.git
+.github
+scripts
+README.md

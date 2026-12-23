@@ -1,14 +1,12 @@
-// Centralized mock data for the Grace Choi real estate site
-// Coverage area: New York (NY) & New Jersey (NJ) only
-// All images are hosted on a stable CDN
-
-export const IMAGES = {
-  hero: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/98695e19f9f5.jpg",
-  heroAlt1: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/8e30e66b1b0c.jpg",
-  heroAlt2: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/b2668cfa601b.jpg",
-  kitchen1: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/3021aa3fd22d.png",
-  kitchen2: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/4b0af0ce13af.jpg",
-};
+// Default (seed) data for the Grace Choi real estate site.
+// Coverage area: New York (NY) & New Jersey (NJ) only.
+//
+// The seed is what the site shows before the admin has saved anything.
+// Once the admin edits listings or content, the saved copy in the
+// database / data file takes precedence (see src/lib/server/site-data.ts).
+//
+// NOTE: the image URLs below are third-party placeholders. Replace them
+// with your own photos from the admin dashboard before going live.
 
 export const CATEGORY_IMAGES = {
   homes: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/4bfabf251d6f.jpg",
@@ -16,13 +14,6 @@ export const CATEGORY_IMAGES = {
   land: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/277feec00017.jpeg",
   commercial: "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/1ba97698b57c.jpg",
 };
-
-export const AGENT_IMAGES = [
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/a48728d28489.jpg",
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/7158f8974b8c.jpg",
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/86f745a3253a.jpg",
-  "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/0fe5acc47b8d.jpg",
-];
 
 export const INSIGHTS_IMAGES = [
   "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/d4a79604eb37.jpg",
@@ -43,6 +34,19 @@ export const STATE_LABELS: Record<SupportedState, string> = {
 
 // Popular cities for autocomplete — NY & NJ only
 export const POPULAR_CITIES = [
+  // New Jersey
+  "Fort Lee, NJ",
+  "Palisades Park, NJ",
+  "Englewood Cliffs, NJ",
+  "Tenafly, NJ",
+  "Ridgewood, NJ",
+  "Paramus, NJ",
+  "Hoboken, NJ",
+  "Jersey City, NJ",
+  "Newark, NJ",
+  "Princeton, NJ",
+  "Edison, NJ",
+  "Morristown, NJ",
   // New York
   "Manhattan, NY",
   "Brooklyn, NY",
@@ -52,23 +56,7 @@ export const POPULAR_CITIES = [
   "Long Island City, NY",
   "Astoria, NY",
   "Yonkers, NY",
-  "Buffalo, NY",
-  "Rochester, NY",
-  "Hoboken, NY",
   "White Plains, NY",
-  // New Jersey
-  "Jersey City, NJ",
-  "Hoboken, NJ",
-  "Newark, NJ",
-  "Princeton, NJ",
-  "Edison, NJ",
-  "Trenton, NJ",
-  "Atlantic City, NJ",
-  "Hoboken, NJ",
-  "Camden, NJ",
-  "Paterson, NJ",
-  "Cherry Hill, NJ",
-  "Morristown, NJ",
 ];
 
 export type ListingStatus = "for-sale" | "for-rent";
@@ -93,13 +81,16 @@ export interface PropertyListing {
   gallery: string[];
   featured?: boolean;
   isNew?: boolean;
+  /** Placeholder listing that ships with the site. Shown with a "Sample"
+   *  badge and kept out of the sitemap / search engines. */
+  sample?: boolean;
   agentId: string;
   description: string;
   amenities: string[];
 }
 
-// Default seed listings — all in NY & NJ
-export const SEED_PROPERTIES: PropertyListing[] = [
+// Sample listings — placeholders only, NOT real inventory.
+const SAMPLE_PROPERTIES: Omit<PropertyListing, "sample">[] = [
   {
     id: "p1",
     title: "Tribeca Luxury Loft with Skyline Views",
@@ -405,136 +396,78 @@ export interface Agent {
   office: string;
 }
 
+export const DEFAULT_AGENT_ID = "grace";
+
 export const AGENTS: Agent[] = [
   {
-    id: "a1",
-    name: "Sarah Mitchell",
-    title: "Senior Listing Agent · NY",
-    phone: "(212) 555-0184",
-    email: "sarah.mitchell@estata.com",
-    image: AGENT_IMAGES[0],
-    sales: 248,
-    rating: 4.9,
-    specialties: ["Luxury Homes", "Manhattan", "Hamptons"],
-    office: "Manhattan, NY",
-  },
-  {
-    id: "a2",
-    name: "James Okonkwo",
-    title: "Commercial Specialist · NJ",
-    phone: "(973) 555-0199",
-    email: "james.okonkwo@estata.com",
-    image: AGENT_IMAGES[1],
-    sales: 187,
-    rating: 4.8,
-    specialties: ["Commercial", "Investment", "Newark"],
-    office: "Jersey City, NJ",
-  },
-  {
-    id: "a3",
-    name: "Elena Rossi",
-    title: "Urban Properties Expert · Brooklyn",
-    phone: "(718) 555-0142",
-    email: "elena.rossi@estata.com",
-    image: AGENT_IMAGES[2],
-    sales: 312,
-    rating: 5.0,
-    specialties: ["Condos", "Lofts", "Rentals"],
-    office: "Brooklyn, NY",
-  },
-  {
-    id: "a4",
-    name: "Marcus Chen",
-    title: "Luxury & Waterfront · Hamptons",
-    phone: "(631) 555-0167",
-    email: "marcus.chen@estata.com",
-    image: AGENT_IMAGES[3],
-    sales: 156,
-    rating: 4.9,
-    specialties: ["Waterfront", "Luxury", "Hamptons"],
-    office: "Southampton, NY",
+    id: DEFAULT_AGENT_ID,
+    name: "Grace Choi",
+    title: "Real Estate Agent · NY/NJ",
+    phone: "201.282.8640",
+    email: "gracechoihappy@gmail.com",
+    image: "",
+    sales: 0,
+    rating: 0,
+    specialties: ["Bergen County", "Buyers & Sellers", "English · 한국어"],
+    office: "Bergen County, NJ",
   },
 ];
+
+// Every sample listing is flagged and assigned to the default agent.
+export const SEED_PROPERTIES: PropertyListing[] = SAMPLE_PROPERTIES.map((p) => ({
+  ...p,
+  agentId: DEFAULT_AGENT_ID,
+  sample: true,
+}));
 
 export interface Insight {
   id: string;
   title: string;
   excerpt: string;
   category: "Market Trends" | "Buyer Tips" | "Seller Tips" | "Financing";
+  /** Optional — hidden when empty. */
   date: string;
+  /** Optional — hidden when empty. */
   readTime: string;
   image: string;
+  /** Where the card links to (a guide page or an external article). */
+  href?: string;
 }
 
+// Cards on the home page that point at the guides that actually exist.
 export const INSIGHTS: Insight[] = [
   {
     id: "i1",
-    title: "NYC & NJ Housing Market 2024: What Buyers Should Expect",
+    title: "Buying in New Jersey: closing costs, step by step",
     excerpt:
-      "Mortgage rates are stabilizing and inventory is climbing across the NY/NJ metro. Here's how the rest of the year is shaping up — and what it means for your next move in Manhattan, Brooklyn, or Jersey City.",
-    category: "Market Trends",
-    date: "Sep 12, 2024",
-    readTime: "6 min read",
-    image: INSIGHTS_IMAGES[0],
+      "What a buyer pays beyond the purchase price — attorney, title, lender, and tax items — with a calculator to estimate your own numbers.",
+    category: "Buyer Tips",
+    date: "",
+    readTime: "",
+    image: INSIGHTS_IMAGES[1],
+    href: "/buy",
   },
   {
     id: "i2",
-    title: "5 First-Time Buyer Mistakes in the NY/NJ Market",
+    title: "Selling your home: net proceeds and seller costs",
     excerpt:
-      "From skipping pre-approval to underestimating closing costs, first-time buyers in NYC and NJ often stumble on the same hurdles. Use this checklist to side-step the most common pitfalls.",
-    category: "Buyer Tips",
-    date: "Aug 28, 2024",
-    readTime: "4 min read",
-    image: INSIGHTS_IMAGES[1],
+      "Commission, realty transfer fee, attorney, and the other line items that come out at closing — and how to estimate what you keep.",
+    category: "Seller Tips",
+    date: "",
+    readTime: "",
+    image: INSIGHTS_IMAGES[2],
+    href: "/sell",
   },
   {
     id: "i3",
-    title: "How to Price Your Home in a Shifting NY/NJ Market",
+    title: "Bergen County towns & schools directory",
     excerpt:
-      "Pricing strategy can make or break your sale in Brooklyn, Hoboken, or Long Island. Learn how local comps, days-on-market trends, and condition adjustments should inform your list price.",
-    category: "Seller Tips",
-    date: "Aug 14, 2024",
-    readTime: "5 min read",
-    image: INSIGHTS_IMAGES[2],
-  },
-];
-
-// Stats focused on NY/NJ coverage
-export const STATS = [
-  { value: "48K+", label: "NY/NJ Listings" },
-  { value: "2.1M", label: "Homes Sold" },
-  { value: "1,200", label: "Local Agents" },
-  { value: "62", label: "NY + NJ Cities" },
-];
-
-export const CATEGORIES = [
-  {
-    key: "house" as ListingType,
-    label: "Homes for Sale",
-    count: "18,420 listings",
-    image: CATEGORY_IMAGES.homes,
-    description: "Single-family houses, townhomes, and brownstones",
-  },
-  {
-    key: "condo" as ListingType,
-    label: "Condos & Apartments",
-    count: "22,540 listings",
-    image: CATEGORY_IMAGES.condos,
-    description: "Modern condos, lofts, and co-ops",
-  },
-  {
-    key: "land" as ListingType,
-    label: "Land & Lots",
-    count: "3,880 listings",
-    image: CATEGORY_IMAGES.land,
-    description: "Buildable lots and acreage in NY/NJ",
-  },
-  {
-    key: "commercial" as ListingType,
-    label: "Commercial",
-    count: "4,420 listings",
-    image: CATEGORY_IMAGES.commercial,
-    description: "Office, retail, and mixed-use space",
+      "Browse all 70 Bergen County towns on an interactive map, with school listings, commute options, and town records for each.",
+    category: "Market Trends",
+    date: "",
+    readTime: "",
+    image: INSIGHTS_IMAGES[0],
+    href: "/towns-and-schools",
   },
 ];
 
@@ -554,6 +487,11 @@ export function formatPrice(price: number, status?: ListingStatus): string {
 export function formatPriceFull(price: number, status?: ListingStatus): string {
   const suffix = status === "for-rent" ? "/mo" : "";
   return `$${price.toLocaleString("en-US")}${suffix}`;
+}
+
+/** Public URL of a listing's own page. */
+export function listingHref(p: Pick<PropertyListing, "id">): string {
+  return `/listings/${encodeURIComponent(p.id)}`;
 }
 
 // Validation helper — enforce NY/NJ only
@@ -611,6 +549,7 @@ export interface InsightItem {
   date: string;
   readTime: string;
   image: string;
+  href?: string;
 }
 
 export interface InsightsContent {
@@ -637,9 +576,8 @@ export interface CtaContent {
 
 export interface FooterContent {
   brandDescription: string;
-  newsletterTitle: string;
-  newsletterSubtitle: string;
   phone: string;
+  email: string;
   legalText: string;
 }
 
@@ -677,117 +615,116 @@ export interface SiteContent {
 
 export const SEED_SITE_CONTENT: SiteContent = {
   hero: {
-    badge: "Trusted by NY/NJ homeowners",
+    badge: "NY/NJ Real Estate · 뉴욕/뉴저지 부동산",
     headline: "GRACE will lead you home.\nHappy closing with GRACE.",
     subline:
-      "Browse thousands of homes, condos, land, and commercial properties across New York and New Jersey — backed by 1,200+ trusted local agents.",
+      "Homes, condos, and townhouses across Bergen County and the greater NY/NJ area — with clear guidance in English and Korean from the first showing to closing day.",
     backgroundImage:
       "https://z-cdn.chatglm.cn/image-search-mcp/images-ppt/98695e19f9f5.jpg",
-    trustBadge1: "Verified listings only",
-    trustBadge2: "1,200+ vetted NY/NJ agents",
-    trustBadge3: "Updated every 15 min",
+    trustBadge1: "Bergen County & NY/NJ metro",
+    trustBadge2: "English · 한국어 상담",
+    trustBadge3: "Buyer & seller cost calculators",
   },
   stats: [
-    { value: "48K+", label: "NY/NJ Listings" },
-    { value: "2.1M", label: "Homes Sold" },
-    { value: "1,200", label: "Local Agents" },
-    { value: "62", label: "NY + NJ Cities" },
+    { value: "70", label: "Bergen County towns covered" },
+    { value: "295", label: "Schools in the directory" },
+    { value: "NY · NJ", label: "Service area" },
+    { value: "EN · 한국어", label: "Bilingual service" },
   ],
   categories: [
     {
       key: "house",
       label: "Homes for Sale",
-      count: "18,420 listings",
+      count: "",
       image: CATEGORY_IMAGES.homes,
       description: "Single-family houses, townhomes, and brownstones",
     },
     {
       key: "condo",
       label: "Condos & Apartments",
-      count: "22,540 listings",
+      count: "",
       image: CATEGORY_IMAGES.condos,
       description: "Modern condos, lofts, and co-ops",
     },
     {
       key: "land",
       label: "Land & Lots",
-      count: "3,880 listings",
+      count: "",
       image: CATEGORY_IMAGES.land,
       description: "Buildable lots and acreage in NY/NJ",
     },
     {
       key: "commercial",
       label: "Commercial",
-      count: "4,420 listings",
+      count: "",
       image: CATEGORY_IMAGES.commercial,
       description: "Office, retail, and mixed-use space",
     },
   ],
   whyUs: {
     eyebrow: "Why Grace Choi",
-    title: "The trusted name in NY & NJ real estate",
+    title: "A local guide for your NY/NJ move",
     description:
-      "We've helped thousands of families across New York and New Jersey find their next home. Here's what makes the Grace Choi experience different.",
+      "Buying or selling a home is a big decision. Here's how working with Grace keeps it clear and manageable.",
     features: [
       {
-        title: "Verified listings",
+        title: "Local knowledge",
         description:
-          "Every listing is checked for accuracy by our quality team before going live. No stale inventory, no fake photos, no surprises at the showing.",
+          "Town-by-town detail on schools, commutes, and neighborhoods across Bergen County — so you can compare areas before you tour.",
       },
       {
-        title: "Top-rated agents",
+        title: "English & 한국어",
         description:
-          "Work with the top 5% of local agents — vetted, reviewed, and rated by real buyers and sellers in your market. We match you based on your goals.",
+          "Every step explained in the language you're most comfortable with, from the first consultation through attorney review and closing.",
       },
       {
-        title: "Secure transactions",
+        title: "Clear numbers",
         description:
-          "From offer to closing, your data and documents are protected with bank-grade encryption and a transparent audit trail.",
+          "Buyer and seller closing-cost calculators show what to expect up front, so there are fewer surprises at the closing table.",
       },
       {
-        title: "Support 7 days a week",
+        title: "Direct contact",
         description:
-          "Real humans on live chat, email, and phone from 7am to 9pm — plus a self-serve help center with 200+ articles.",
+          "Your questions go straight to Grace — by phone, email, or the inquiry form on this site.",
       },
     ],
   },
   agentSection: {
-    eyebrow: "Meet the team",
-    title: "Find an agent who knows your market",
+    eyebrow: "Your agent",
+    title: "Work with Grace Choi",
     description:
-      "Top-rated, vetted, and reviewed. Connect with a local expert who understands your neighborhood, your goals, and your timeline.",
-    browseAllButton: "Browse all 1,200 agents",
+      "Local guidance for buyers, sellers, and renters across Bergen County and the NY/NJ area.",
+    browseAllButton: "Contact Grace",
   },
   insights: {
-    eyebrow: "Grace Choi Insights",
-    title: "Market trends, buyer tips & more",
+    eyebrow: "Guides & Resources",
+    title: "Know the process before you start",
     description:
-      "Make smarter decisions with data-driven market analysis, expert perspectives, and practical guides — written by our agents and research team.",
-    allArticlesButton: "All articles",
+      "Step-by-step guides and calculators for buying, selling, and choosing a town in northern New Jersey.",
+    allArticlesButton: "All guides",
     articles: INSIGHTS,
   },
   cta: {
     badge: "List with Grace Choi",
     title: "Ready to sell or rent out your property?",
     description:
-      "Reach 12M+ qualified buyers and tenants in days, not months. Get a free, no-obligation valuation from a local Grace Choi agent — typically in under 24 hours.",
-    primaryButton: "Get a free valuation",
-    secondaryButton: "See pricing",
-    statValue: "12M+",
-    statLabel: "Monthly buyers searching Grace Choi",
-    subStat1Value: "3.2%",
-    subStat1Label: "Avg. days on market",
-    subStat2Value: "98%",
-    subStat2Label: "Client satisfaction",
+      "Tell us about your property and get a no-obligation conversation about pricing, timing, and what you can expect to net at closing.",
+    primaryButton: "Request a consultation",
+    secondaryButton: "Seller guide & calculator",
+    statValue: "70",
+    statLabel: "Bergen County towns in our directory",
+    subStat1Value: "NY · NJ",
+    subStat1Label: "Service area",
+    subStat2Value: "EN · 한국어",
+    subStat2Label: "Bilingual service",
   },
   footer: {
     brandDescription:
-      "The trusted name in NY/NJ real estate. Browse thousands of listings across New York and New Jersey, work with 1,200+ vetted agents, and find a place you'll love to call home.",
-    newsletterTitle: "Get market insights weekly",
-    newsletterSubtitle: "No spam. Unsubscribe anytime.",
+      "Real estate guidance for buyers, sellers, and renters across Bergen County and the greater New York / New Jersey area.",
     phone: "201.282.8640",
+    email: "gracechoihappy@gmail.com",
     legalText:
-      "Grace Choi Real Estate — serving New York and New Jersey with care and expertise.",
+      "Grace Choi Real Estate — serving New York and New Jersey with care and expertise. Equal Housing Opportunity.",
   },
   agents: AGENTS,
   guides: {
@@ -1143,5 +1080,97 @@ export const SEED_SITE_CONTENT: SiteContent = {
 // Deep clone helper so consumers can mutate freely without affecting seed
 export function cloneContent(c: SiteContent): SiteContent {
   return JSON.parse(JSON.stringify(c));
+}
+
+// ============================================================
+// Guide tabs + the bundle of data the admin can edit
+// ============================================================
+export const DEFAULT_GUIDE_TAB_ENABLED: Record<string, boolean> = {
+  sell: true,
+  buy: true,
+  rent: true,
+  mortgage: true,
+  "townhouse-condo": true,
+  "real-estate-info": true,
+  "town-school-info": true,
+};
+
+/** Everything the admin can edit — loaded on the server, hydrated into the store. */
+export interface SiteData {
+  properties: PropertyListing[];
+  siteContent: SiteContent;
+  guideTabEnabled: Record<string, boolean>;
+}
+
+export function seedSiteData(): SiteData {
+  return {
+    properties: SEED_PROPERTIES.map((p) => ({ ...p })),
+    siteContent: cloneContent(SEED_SITE_CONTENT),
+    guideTabEnabled: { ...DEFAULT_GUIDE_TAB_ENABLED },
+  };
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * Fill in anything missing from saved content with the seed defaults, so
+ * content saved by an older version of the site never crashes a page when
+ * a new field is added.
+ */
+export function normalizeSiteContent(saved: unknown): SiteContent {
+  const seed = cloneContent(SEED_SITE_CONTENT);
+  if (!isPlainObject(saved)) return seed;
+
+  const out = seed as unknown as Record<string, unknown>;
+  for (const key of Object.keys(seed) as (keyof SiteContent)[]) {
+    const def = seed[key];
+    const val = saved[key];
+    if (key === "guides") {
+      if (!isPlainObject(val)) continue;
+      const guides: Record<string, GuidePageContent> = { ...seed.guides };
+      for (const [slug, g] of Object.entries(val)) {
+        if (!isPlainObject(g)) continue;
+        const base = seed.guides[slug];
+        guides[slug] = {
+          ...(base ?? {
+            eyebrow: "",
+            title: "",
+            intro: "",
+            heroImage: "",
+            ctaTitle: "",
+            ctaDescription: "",
+            sections: [],
+          }),
+          ...(g as Partial<GuidePageContent>),
+          sections: Array.isArray(g.sections)
+            ? (g.sections as GuideSectionContent[])
+            : (base?.sections ?? []),
+        };
+      }
+      out.guides = guides;
+    } else if (Array.isArray(def)) {
+      if (Array.isArray(val)) out[key] = val;
+    } else if (isPlainObject(def)) {
+      if (isPlainObject(val)) out[key] = { ...def, ...val };
+    }
+  }
+  return out as unknown as SiteContent;
+}
+
+export function normalizeSiteData(saved: Partial<Record<keyof SiteData, unknown>>): SiteData {
+  return {
+    properties: Array.isArray(saved.properties)
+      ? (saved.properties as PropertyListing[])
+      : SEED_PROPERTIES.map((p) => ({ ...p })),
+    siteContent: normalizeSiteContent(saved.siteContent),
+    guideTabEnabled: {
+      ...DEFAULT_GUIDE_TAB_ENABLED,
+      ...(isPlainObject(saved.guideTabEnabled)
+        ? (saved.guideTabEnabled as Record<string, boolean>)
+        : {}),
+    },
+  };
 }
 

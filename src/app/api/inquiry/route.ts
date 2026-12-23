@@ -1,38 +1,45 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { formatPriceFull } from "@/lib/data";
+import { inquirySchema } from "@/lib/schemas";
+import { isSameOrigin } from "@/lib/server/auth";
+import { saveInquiry, setInquiryEmailStatus } from "@/lib/server/inquiries";
+import { clientIp, rateLimit } from "@/lib/server/rate-limit";
+import { getSiteData } from "@/lib/server/site-data";
 
 /**
  * POST /api/inquiry
- * Sends an inquiry email from the public site to gracechoihappy@gmail.com.
+ * Body: { name, email, phone?, message, propertyId? }
  *
- * Body:
- *   { name, email, phone?, message, propertyTitle?, propertyUrl?, agentName? }
+ * Every inquiry is saved to the site's data store first (visible under
+ * Admin → Inquiries), then emailed when SMTP is configured. A mail outage
+ * therefore never loses a lead.
  *
- * Environment variables (set in Vercel / .env.local):
- *   - SMTP_HOST        (e.g. smtp.gmail.com)
- *   - SMTP_PORT        (e.g. 465 for SSL, 587 for STARTTLS)
- *   - SMTP_USER        (the sending Gmail address)
- *   - SMTP_PASS        (Gmail App Password — NOT your regular Gmail password)
- *   - INQUIRY_TO_EMAIL (defaults to gracechoihappy@gmail.com)
- *   - INQUIRY_FROM_EMAIL (defaults to SMTP_USER)
- *
- * For local dev without SMTP configured, the endpoint falls back to a
- * "log-only" mode — it returns success and prints the would-be email to
- * the server console so you can demo the flow.
+ * Environment variables:
+ *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS   outgoing mail (optional)
+ *   INQUIRY_TO_EMAIL                             recipient (defaults to SMTP_USER)
+ *   INQUIRY_FROM_EMAIL                           sender    (defaults to SMTP_USER)
  */
 
-const DEFAULT_TO = "gracechoihappy@gmail.com";
+export const dynamic = "force-dynamic";
 
-interface InquiryBody {
-  name?: string;
-  email?: string;
+const MAX_PER_WINDOW = 5;
+const WINDOW_MS = 10 * 60 * 1000;
+const MIN_FILL_MS = 1500;
+
+interface EmailFields {
+  name: string;
+  email: string;
   phone?: string;
-  message?: string;
+  message: string;
   propertyTitle?: string;
   propertyAddress?: string;
   propertyPrice?: string;
   agentName?: string;
 }
+
+/** Collapse line breaks so user input can't inject mail headers. */
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 function escapeHtml(s: string): string {
   return s
@@ -43,7 +50,7 @@ function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function buildPlainText(b: InquiryBody): string {
+function buildPlainText(b: EmailFields): string {
   const lines = [
     "New Grace Choi property inquiry",
     "============================",
@@ -65,7 +72,7 @@ function buildPlainText(b: InquiryBody): string {
   return lines.join("\n");
 }
 
-function buildHtml(b: InquiryBody): string {
+function buildHtml(b: EmailFields): string {
   const rows: string[] = [
     `<tr><td style="padding:6px 12px;color:#666;">Name</td><td style="padding:6px 12px;font-weight:600;">${escapeHtml(b.name ?? "—")}</td></tr>`,
     `<tr><td style="padding:6px 12px;color:#666;">Email</td><td style="padding:6px 12px;font-weight:600;">${escapeHtml(b.email ?? "—")}</td></tr>`,
@@ -104,97 +111,129 @@ function buildHtml(b: InquiryBody): string {
 </body></html>`;
 }
 
-export async function POST(req: NextRequest) {
-  try {
-    const body = (await req.json()) as InquiryBody;
+export async function POST(req: Request) {
+  if (!isSameOrigin(req)) {
+    return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 });
+  }
 
-    // Basic validation
-    if (!body || !body.name || !body.email || !body.message) {
-      return NextResponse.json(
-        { ok: false, error: "Missing required fields: name, email, message" },
-        { status: 400 }
-      );
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
-      return NextResponse.json(
-        { ok: false, error: "Invalid email address" },
-        { status: 400 }
-      );
-    }
+  const parsed = inquirySchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json(
+      { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." },
+      { status: 400 }
+    );
+  }
+  const input = parsed.data;
 
-    const toEmail = process.env.INQUIRY_TO_EMAIL || DEFAULT_TO;
-    const fromEmail =
-      process.env.INQUIRY_FROM_EMAIL || process.env.SMTP_USER || "noreply@estata.local";
+  // Bots: filled the hidden field, or submitted faster than a person can type.
+  // Answer "ok" so they don't learn to adapt, but drop the message.
+  if (
+    input.website ||
+    (typeof input.elapsedMs === "number" && input.elapsedMs < MIN_FILL_MS)
+  ) {
+    return NextResponse.json({ ok: true });
+  }
 
-    const subject = body.propertyTitle
-      ? `[Grace Choi Inquiry] ${body.propertyTitle} — from ${body.name}`
-      : `[Grace Choi Inquiry] General question from ${body.name}`;
-
-    const text = buildPlainText(body);
-    const html = buildHtml(body);
-
-    // If SMTP is not configured, log the email and return success (dev mode)
-    if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-      console.log("\n========== INQUIRY EMAIL (dev mode — SMTP not configured) ==========");
-      console.log(`To:      ${toEmail}`);
-      console.log(`From:    ${fromEmail}`);
-      console.log(`Subject: ${subject}`);
-      console.log("------------------------------------------------------------------");
-      console.log(text);
-      console.log("====================================================================\n");
-
-      return NextResponse.json({
-        ok: true,
-        mode: "dev",
-        message:
-          "Inquiry received (dev mode — SMTP not configured, logged to server).",
-        toEmail,
-      });
-    }
-
-    // Production mode — actually send the email
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT || 465),
-      secure: Number(process.env.SMTP_PORT || 465) === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-
-    await transporter.sendMail({
-      from: `"Grace Choi Website\" <${fromEmail}>`,
-      to: toEmail,
-      replyTo: body.email, // reply goes directly to the inquirer
-      subject,
-      text,
-      html,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      mode: "production",
-      message: "Inquiry email sent successfully.",
-    });
-  } catch (err) {
-    console.error("Inquiry API error:", err);
+  const limit = rateLimit(`inquiry:${clientIp(req)}`, MAX_PER_WINDOW, WINDOW_MS);
+  if (!limit.ok) {
     return NextResponse.json(
       {
         ok: false,
-        error: "Failed to send inquiry. Please try again or email us directly.",
+        error: "You've sent several inquiries in a short time. Please try again in a few minutes.",
+      },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } }
+    );
+  }
+
+  // Look the listing up on the server rather than trusting client-sent details.
+  const site = await getSiteData();
+  const listing = input.propertyId
+    ? site.properties.find((p) => p.id === input.propertyId)
+    : undefined;
+  const agent = listing
+    ? site.siteContent.agents.find((a) => a.id === listing.agentId)
+    : undefined;
+  const property = listing
+    ? {
+        id: listing.id,
+        title: listing.title,
+        address: `${listing.address}, ${listing.city}, ${listing.state} ${listing.zip}`,
+        price: formatPriceFull(listing.price, listing.status),
+      }
+    : undefined;
+
+  const smtpReady =
+    !!process.env.SMTP_HOST && !!process.env.SMTP_USER && !!process.env.SMTP_PASS;
+
+  // 1) Save it.
+  let savedId: string | null = null;
+  try {
+    const record = await saveInquiry({
+      name: oneLine(input.name),
+      email: input.email,
+      phone: oneLine(input.phone),
+      message: input.message,
+      property,
+      emailStatus: smtpReady ? "failed" : "skipped", // flipped to "sent" below
+    });
+    savedId = record.id;
+  } catch (err) {
+    console.error("[inquiry] could not save inquiry:", err);
+  }
+
+  // 2) Email it.
+  let emailed = false;
+  if (smtpReady) {
+    try {
+      const port = Number(process.env.SMTP_PORT || 465);
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port,
+        secure: port === 465,
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      });
+      const fromEmail = process.env.INQUIRY_FROM_EMAIL || process.env.SMTP_USER;
+      const fields: EmailFields = {
+        name: oneLine(input.name),
+        email: input.email,
+        phone: oneLine(input.phone) || undefined,
+        message: input.message,
+        propertyTitle: property?.title,
+        propertyAddress: property?.address,
+        propertyPrice: property?.price,
+        agentName: agent?.name,
+      };
+      await transporter.sendMail({
+        from: `"Grace Choi Website" <${fromEmail}>`,
+        to: process.env.INQUIRY_TO_EMAIL || process.env.SMTP_USER,
+        replyTo: input.email, // reply goes straight to the person who asked
+        subject: property
+          ? `[Website inquiry] ${oneLine(property.title)} — from ${fields.name}`
+          : `[Website inquiry] General question from ${fields.name}`,
+        text: buildPlainText(fields),
+        html: buildHtml(fields),
+      });
+      emailed = true;
+      if (savedId) {
+        await setInquiryEmailStatus(savedId, "sent").catch(() => undefined);
+      }
+    } catch (err) {
+      console.error("[inquiry] email failed:", err);
+    }
+  } else if (process.env.NODE_ENV === "production") {
+    console.warn(
+      "[inquiry] SMTP is not configured — inquiry saved to the admin inbox only."
+    );
+  }
+
+  if (!savedId && !emailed) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "We couldn't send your inquiry. Please call or email us directly.",
       },
       { status: 500 }
     );
   }
-}
-
-export async function GET() {
-  return NextResponse.json({
-    ok: true,
-    endpoint: "/api/inquiry",
-    method: "POST",
-    required: ["name", "email", "message"],
-    optional: ["phone", "propertyTitle", "propertyAddress", "propertyPrice", "agentName"],
-  });
+  return NextResponse.json({ ok: true });
 }

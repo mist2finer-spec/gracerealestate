@@ -1,6 +1,7 @@
 import { GuidePageLayout } from "@/components/site/guide-page-layout";
 
 export const metadata = {
+  alternates: { canonical: "/real-estate-info" },
   title: "Real Estate Info — Grace Choi Real Estate NY/NJ",
   description: "Market trends, laws, and regulations for NY/NJ real estate.",
 };

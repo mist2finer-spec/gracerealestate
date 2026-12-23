@@ -52,29 +52,5 @@ next-env.d.ts
 # Logs
 *.log
 
-# Local DB (SQLite) — keep prisma/ folder, ignore the db file
-*.db
-*.db-journal
-/prisma/migrations/dev/
-
-# Sandbox / agent-only files (not needed for production deployment)
-.z-ai-config
-.zscripts
-claude
-Caddyfile
-examples/
-mini-services/
-skills/
-download/
-tests/
-upload/
-
-# Internal development log
-worklog.md
-
-# Local screenshots
-screenshots/
-.git_backup_*/
-
-# Temporary image search results (dev artifacts)
-scripts/images/
+# Local data store (file driver) — listings, content and inquiries
+/.data/

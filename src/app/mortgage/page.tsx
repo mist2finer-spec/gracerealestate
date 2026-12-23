@@ -1,6 +1,7 @@
 import { GuidePageLayout } from "@/components/site/guide-page-layout";
 
 export const metadata = {
+  alternates: { canonical: "/mortgage" },
   title: "Mortgage Guide — Grace Choi Real Estate NY/NJ",
   description: "Mortgage rates, calculators, and pre-approval for NY/NJ buyers.",
 };

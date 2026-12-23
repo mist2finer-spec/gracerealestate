@@ -1,268 +1,152 @@
-# 🏠 Estata — NY/NJ Real Estate Website
+# Grace Choi Real Estate
 
-A modern real estate website built with **Next.js 16**, **TypeScript**, **Tailwind CSS 4**, and **shadcn/ui**. Browse homes, condos, land, and commercial properties across **New York** and **New Jersey**, with a built-in admin dashboard for managing listings.
+뉴욕/뉴저지(버겐 카운티 중심) 부동산 에이전트 사이트입니다. **Next.js 16 · TypeScript · Tailwind CSS 4 · shadcn/ui**.
 
-Inspired by RE/MAX, but fully original branding and code.
-
----
-
-## ✨ Features
-
-### Public site (`/`)
-- **Hero search bar** with Buy/Rent tabs, city autocomplete, property-type select, and price range filter
-- **Browse by category** — Homes, Condos, Land, Commercial
-- **Featured listings grid** with filter tabs (All / For Sale / For Rent / New), favorites, and contact buttons
-- **Property detail modal** with specs, description, amenities, and agent info
-- **Find an Agent** section with rating, specialties, and call/email actions
-- **Market Insights** blog teaser with category badges
-- **CTA banner** + comprehensive footer with newsletter signup
-- **Favorites** persist via localStorage (Zustand store)
-- **Mobile-first responsive** with mobile sheet menu
-- **Toast notifications** for user feedback (Sonner)
-
-### Admin dashboard (click "Admin" in the header)
-- 🔒 Password-protected login (`estata-admin-2024` by default)
-- 📊 Stats overview (total / for-sale / for-rent / featured counts)
-- 📋 Property table with search, edit, delete, preview actions
-- ➕ Add new property form with all fields (image preview, amenities, agent assignment)
-- ✏️ Edit existing listings
-- 🗑️ Delete with confirmation
-- 🔄 Reset to seed data
-- 🛡️ **State validation**: only NY and NJ listings are accepted
+- 매물 목록과 매물별 상세 페이지 (`/listings/[id]`)
+- 셀러·바이어·렌트·모기지·타운하우스/콘도·부동산 정보 가이드 (한/영), 클로징 비용 계산기
+- 버겐 카운티 70개 타운 · 학군 디렉터리 (`/towns-and-schools`)
+- 문의 폼 → 관리자 인박스 저장 + 이메일 발송
+- 관리자 대시보드 (`/admin`): 매물 · 에이전트 · 사이트 문구 · 문의 내역 관리
 
 ---
 
-## 🚀 Quick Start (Local Development)
-
-### Prerequisites
-- **Node.js 18+** (recommend 20+)
-- **bun** (preferred) or **npm** / **yarn** / **pnpm**
-
-### Steps
+## 빠른 시작
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/your-username/estata.git
-cd estata
-
-# 2. Install dependencies (using bun — fastest)
-bun install
-# OR: npm install
-
-# 3. Set up environment variables
-cp .env.example .env.local
-# Edit .env.local if needed (defaults work for local dev)
-
-# 4. (Optional) Initialize the Prisma database
-bun run db:push
-# OR: npx prisma db push
-
-# 5. Start the dev server
-bun run dev
-# OR: npm run dev
-
-# 6. Open http://localhost:3000
+bun install                 # 또는 npm install
+cp .env.example .env.local  # ADMIN_PASSWORD 를 채워 넣으세요
+bun run dev                 # http://localhost:3000
 ```
 
-### Admin access
-Click **"Admin"** in the header, then enter the password:
-```
-estata-admin-2024
-```
+관리자 화면은 <http://localhost:3000/admin> 입니다. `.env.local` 의 `ADMIN_PASSWORD` 로 로그인합니다.
+
+| 스크립트 | 설명 |
+| --- | --- |
+| `bun run dev` | 개발 서버 |
+| `bun run build` | 프로덕션 빌드 |
+| `bun run start` | 빌드 결과 실행 (standalone) |
+| `bun run lint` / `bun run typecheck` | 린트 / 타입 검사 |
 
 ---
 
-## 📦 Production Deployment
+## 데이터가 저장되는 곳
 
-This project is configured for **standalone output** — it can be deployed to **Vercel**, **Netlify**, **Docker**, or any Node host.
+관리자가 수정한 내용(매물, 사이트 문구, 가이드 on/off)과 문의 내역은 **서버**에 저장되어 모든 방문자에게 반영됩니다. 저장소는 환경 변수로 자동 선택됩니다.
 
-### Option A: Vercel (recommended — easiest)
+| 조건 | 저장소 | 용도 |
+| --- | --- | --- |
+| `DATABASE_URL` 이 `postgres://…` | Postgres (`site_kv` 테이블, 자동 생성) | Vercel 등 서버리스 배포 |
+| `DATABASE_URL` 없음 | JSON 파일 (`DATA_DIR`, 기본 `.data/`) | 로컬 개발, Docker 단일 서버 |
 
-1. Push your code to GitHub
-2. Go to [vercel.com/new](https://vercel.com/new) and import the repo
-3. Vercel auto-detects Next.js — keep the defaults
-4. Add environment variables (from `.env.example`) in the Vercel dashboard:
-   - `DATABASE_URL` — use Vercel Postgres or external Postgres URL
-   - `NEXTAUTH_SECRET` — generate with `openssl rand -base64 32`
-   - `NEXTAUTH_URL` — your Vercel URL (e.g. `https://estata.vercel.app`)
-   - `ESTATA_ADMIN_PASSWORD` — set a strong custom admin password
-5. Click **Deploy** — Vercel will build and ship
+- 아무것도 저장하지 않은 상태에서는 `src/lib/data.ts` 의 기본값(seed)이 보입니다.
+- 방문자의 "즐겨찾기"만 브라우저(localStorage)에 저장됩니다.
+- 마이그레이션이나 ORM 은 없습니다. 문서 4개(`properties`, `site-content`, `guide-tabs`, `inquiries`)를 JSON 으로 저장합니다.
 
-### Option B: Docker (self-host)
+### 샘플 매물
 
-```dockerfile
-# Dockerfile (create at project root)
-FROM node:20-alpine AS deps
-WORKDIR /app
-COPY package.json bun.lock* ./
-RUN npm install --frozen-lockfile
+처음에는 **샘플 매물 12개**가 들어 있습니다. 실제 매물이 아니므로 사이트에 "Sample" 배지가 붙고, 검색엔진 색인(noindex)과 sitemap 에서 제외됩니다. 실제 매물을 등록한 뒤 관리자 → Listings → **Remove sample listings** 로 한 번에 지울 수 있습니다.
 
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-RUN npm run build
-
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
-COPY --from=builder /app/public ./public
-EXPOSE 3000
-CMD ["node", "server.js"]
-```
-
-Then:
-```bash
-docker build -t estata .
-docker run -p 3000:3000 --env-file .env.local estata
-```
-
-### Option C: Static / Node host (Render, Railway, Fly.io)
-
-1. Build: `npm run build` (produces `.next/standalone/`)
-2. Run: `node .next/standalone/server.js`
-3. Make sure environment variables are set in your host's dashboard
+기본 이미지 URL 은 임시 외부 이미지입니다. 공개 전에 관리자 화면에서 본인 사진 URL 로 교체하세요.
 
 ---
 
-## 🗂️ Project Structure
+## 환경 변수
 
-```
-estata/
-├── prisma/
-│   └── schema.prisma              # Database schema (for production)
-├── public/                         # Static assets (logo, robots.txt)
-├── src/
-│   ├── app/
-│   │   ├── layout.tsx              # Root layout, fonts, metadata
-│   │   ├── page.tsx                # Home page (composes all sections)
-│   │   ├── globals.css             # Tailwind + theme tokens
-│   │   └── api/
-│   │       └── route.ts            # Health check endpoint
-│   ├── components/
-│   │   ├── ui/                     # shadcn/ui primitives
-│   │   └── site/                   # App-specific components
-│   │       ├── header.tsx
-│   │       ├── hero.tsx
-│   │       ├── categories.tsx
-│   │       ├── featured-listings.tsx
-│   │       ├── property-card.tsx
-│   │       ├── property-detail-dialog.tsx
-│   │       ├── why-us.tsx
-│   │       ├── find-agent.tsx
-│   │       ├── insights.tsx
-│   │       ├── cta-banner.tsx
-│   │       ├── footer.tsx
-│   │       └── admin-panel.tsx     # Admin dashboard
-│   ├── lib/
-│   │   ├── data.ts                 # Mock data + types (NY/NJ only)
-│   │   ├── db.ts                   # Prisma client
-│   │   └── utils.ts                # shadcn helpers
-│   ├── store/
-│   │   └── search-store.ts         # Zustand store (search, favorites, CRUD)
-│   └── hooks/
-│       └── use-mobile.ts
-├── .env.example                    # Template env vars
-├── .gitignore
-├── package.json
-├── next.config.ts
-├── tailwind.config.ts
-├── tsconfig.json
-└── README.md
-```
+`.env.example` 에 전체 목록과 설명이 있습니다.
+
+| 변수 | 필수 | 설명 |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | ✅ | 관리자 비밀번호. 프로덕션에서는 10자 이상 |
+| `SESSION_SECRET` | | 세션 쿠키 서명 키. 비우면 `ADMIN_PASSWORD` 에서 파생 |
+| `DATABASE_URL` | 서버리스는 ✅ | Postgres 연결 문자열 (Neon/Supabase 는 pooled 주소) |
+| `DATA_DIR` | | 파일 저장소 경로 (기본 `.data`) |
+| `NEXT_PUBLIC_SITE_URL` | 권장 | 실제 도메인. canonical · sitemap · OG 태그에 사용 |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` | 권장 | 문의 메일 발송. Gmail 은 [앱 비밀번호](https://myaccount.google.com/apppasswords) 사용 |
+| `INQUIRY_TO_EMAIL` `INQUIRY_FROM_EMAIL` | | 수신/발신 주소 (기본 `SMTP_USER`) |
+
+SMTP 를 설정하지 않아도 문의는 관리자 → **Inquiries** 에 저장됩니다. 메일 발송이 실패해도 문의가 사라지지 않습니다.
 
 ---
 
-## 🛠️ NPM Scripts
+## 배포
+
+### Vercel + Postgres (권장)
+
+1. [Neon](https://neon.tech) 등에서 Postgres 를 만들고 **pooled** 연결 문자열을 복사합니다.
+2. Vercel 에서 이 레포를 Import 합니다.
+3. Project → Settings → Environment Variables 에 `ADMIN_PASSWORD`, `DATABASE_URL`, `NEXT_PUBLIC_SITE_URL`, `SMTP_*` 를 등록합니다.
+4. Deploy. 테이블은 첫 요청 때 자동으로 만들어집니다.
+
+> Vercel 무료(Hobby) 플랜은 비상업용 한정입니다. 실제 영업용 사이트는 Pro 플랜이 필요합니다.
+
+페이지는 정적으로 생성되고, 관리자가 저장하면 즉시 다시 생성됩니다.
+
+`.github/workflows/deploy.yml` 은 GitHub Actions 로 배포하고 싶을 때만 필요합니다 (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` 시크릿). Vercel 의 Git 연동을 쓰면 이 워크플로는 지워도 됩니다.
+
+### Docker (자체 서버)
 
 ```bash
-bun run dev        # Start dev server on port 3000
-bun run build      # Production build
-bun run start      # Run production build
-bun run lint       # ESLint check
-bun run db:push    # Push Prisma schema to DB
-bun run db:generate # Generate Prisma client
-bun run db:migrate # Run Prisma migrations
-bun run db:reset   # Reset DB (dev only)
+ADMIN_PASSWORD='길고-고유한-비밀번호' \
+NEXT_PUBLIC_SITE_URL='https://your-domain.com' \
+docker compose up --build -d
 ```
 
----
-
-## 🎨 Tech Stack
-
-| Layer            | Choice                                          |
-| ---------------- | ----------------------------------------------- |
-| Framework        | Next.js 16 (App Router, Turbopack)              |
-| Language         | TypeScript 5                                    |
-| Styling          | Tailwind CSS 4                                  |
-| UI Components    | shadcn/ui (New York) + lucide-react icons       |
-| State            | Zustand (with persist middleware)               |
-| Notifications    | Sonner                                          |
-| Database         | Prisma ORM (SQLite dev / Postgres prod)         |
-| Auth (optional)  | NextAuth.js v4                                  |
-| Fonts            | Inter (body) + Playfair Display (headings)      |
+데이터는 `site_data` 볼륨(`/data`)에 저장됩니다. 로그인 쿠키는 `Secure` 속성이라 **HTTPS** 뒤에서 운영해야 합니다(localhost 는 예외).
 
 ---
 
-## 🔒 Security Notes (Read Before Production)
+## 구조
 
-This demo uses a **plaintext admin password** stored in the client bundle. Before deploying to production:
-
-1. **Move auth server-side** — replace the client-side `login()` in `src/store/search-store.ts` with a NextAuth.js session or a server action
-2. **Hash the password** — use `bcrypt` or `argon2` and verify against a DB record
-3. **Move CRUD to server actions** — replace the in-memory Zustand `addProperty` / `updateProperty` / `deleteProperty` with Prisma-backed server actions
-4. **Set up a real database** — switch `DATABASE_URL` from SQLite to Postgres
-5. **Add rate limiting** — protect the admin login endpoint
-6. **Set strong `NEXTAUTH_SECRET`** — at least 32 random bytes
-
-A starter Prisma schema is already in `prisma/schema.prisma` — extend it with `Property` and `User` models, then run `bun run db:push`.
-
----
-
-## 📝 Customization
-
-### Add a new property type
-1. Edit `ListingType` in `src/lib/data.ts` (add the new type)
-2. Add it to the `PROPERTY_TYPES` array in `src/components/site/admin-panel.tsx`
-3. Add a category card in `CATEGORIES` (data.ts) if you want it on the homepage
-
-### Change the theme color
-Edit the CSS variables in `src/app/globals.css`:
-```css
-:root {
-  --primary: oklch(0.55 0.22 27);        /* crimson red */
-  --accent: oklch(0.96 0.008 27);
-}
+```
+src/
+├── app/
+│   ├── layout.tsx                 # 서버에서 사이트 데이터 로드 → 스토어 주입, 메타데이터, JSON-LD
+│   ├── page.tsx                   # 홈
+│   ├── listings/[id]/             # 매물 상세 (메타데이터 + JSON-LD)
+│   ├── buy | sell | rent | …      # 가이드 페이지
+│   ├── towns-and-schools/         # 타운 지도 + 70개 타운 페이지
+│   ├── admin/                     # 관리자 진입 페이지
+│   ├── sitemap.ts · robots.ts
+│   └── api/
+│       ├── inquiry/               # 공개 문의 접수
+│       ├── admin/login|logout|session
+│       ├── admin/site/            # 매물·콘텐츠 저장 (인증 필요)
+│       └── admin/inquiries/       # 문의 내역 (인증 필요)
+├── components/site/               # 화면 컴포넌트
+│   ├── site-providers.tsx         # 스토어 제공, 세션 복원, 관리자 자동 저장
+│   ├── admin-panel.tsx …          # 관리자 대시보드
+│   └── …
+├── lib/
+│   ├── data.ts                    # 타입 + 기본값(seed)
+│   ├── schemas.ts                 # zod 검증
+│   └── server/                    # 서버 전용: store, site-data, auth, inquiries, rate-limit
+└── store/search-store.ts          # 클라이언트 상태 (zustand)
 ```
 
-### Expand to other states
-1. Add state codes to `SUPPORTED_STATES` in `src/lib/data.ts`
-2. Update `STATE_LABELS`
-3. Add cities to `POPULAR_CITIES`
-4. The state validation in `search-store.ts` will automatically accept the new states
+### 보안
+
+- 비밀번호는 서버에서만 비교하고, 브라우저에는 HMAC 서명된 `httpOnly` 쿠키만 내려갑니다 (7일).
+- 로그인은 IP 당 15분에 5회, 문의는 10분에 5회로 제한됩니다.
+- 문의 폼에는 허니팟 필드와 최소 작성 시간 검사가 있습니다.
+- 상태를 바꾸는 요청은 Origin 을 확인합니다.
+- 예전 데모 비밀번호(`estata-admin-2024`)는 git 기록에 공개되어 있어 사용할 수 없게 막혀 있습니다.
+
+rate limit 은 서버 프로세스 메모리에 있으므로 서버리스에서는 인스턴스별로 적용됩니다. 스팸이 많아지면 Cloudflare Turnstile 같은 CAPTCHA 를 추가하세요.
 
 ---
 
-## 📄 License
+## 버겐 카운티 타운 데이터
 
-MIT — free to use, modify, and deploy. Attribution appreciated but not required.
+`/towns-and-schools` 는 [NJStreet 타운 디렉터리](https://www.njstreet.com/towns-and-schools/)를 출처로 하는 스냅샷을 사용합니다: 타운 70개, 학교 295행, 버스 노선 링크 235개, 원본 지도 이미지와 70개 경계 path. 표에는 과거 수치(2020 Census, 2021 학교 예산 등)가 포함되어 있습니다. **이 데이터는 이 레포의 MIT 라이선스 대상이 아닙니다.** 공개 운영 전에 출처 사이트의 사용 허락 범위를 확인하세요.
 
-### Bergen County town data
+- `src/data/bergen-towns.json` — 타운 정보, 학교, 메모, 링크
+- `src/data/town-boundaries.json` — 지도 hotspot 경계
+- `public/maps/bergen-county.png` — 지도 이미지
 
-`/towns-and-schools` uses the licensed [NJStreet town directory](https://www.njstreet.com/towns-and-schools/) as its source. The snapshot includes 70 town records, 295 school rows, 235 bus route links, the original map image, and 70 map boundary paths. The source tables contain historical figures (including 2020 Census and 2021 school budget values); the original school notes appear on each detail page. The source material is not covered by this repository's MIT code license.
+갱신: `scripts/requirements-njstreet.txt` 설치 후 `python scripts/import-njstreet.py --fetch`. 자동 접근이 막히면 사이트 소유자에게 받은 HTML export 로 `--pages-dir exported-html` 을 사용합니다. `--download-assets` 는 지도와 PDF/이미지를 `public/` 으로 복사합니다. 70개 페이지를 모두 검증한 뒤에만 JSON 을 교체합니다.
 
-- `src/data/bergen-towns.json` stores the town fields, school rows, notes, and links.
-- `src/data/town-boundaries.json` stores the original map hotspot geometry.
-- `public/maps/bergen-county.png` stores the original map image.
-- Source PDF and image documents currently open via their original NJStreet links. Some town pages provide document headings without a file link.
+---
 
-To refresh town data from public pages, install `scripts/requirements-njstreet.txt` and run `python scripts/import-njstreet.py --fetch`. If automated access is challenged, obtain a licensed HTML export from the site owner with `index.html` and each `<source-slug>.html`, then run `python scripts/import-njstreet.py --pages-dir exported-html`. Add `--download-assets` to copy the map and first-party PDF/image documents into `public/` and rewrite those links to local paths. The importer validates all 70 pages before replacing the current JSON. The map hotspot geometry is kept separately because it is generated by the source map widget; update it only from a verified new export when the map changes.
+## 라이선스
 
-## 🙏 Acknowledgements
-
-- Real estate listing photos via [Z.AI image search](https://chatglm.cn)
-- UI components by [shadcn/ui](https://ui.shadcn.com)
-- Icons by [Lucide](https://lucide.dev)
-- Fonts by [Google Fonts](https://fonts.google.com) (Inter + Playfair Display)
+코드는 MIT. UI 컴포넌트 [shadcn/ui](https://ui.shadcn.com), 아이콘 [Lucide](https://lucide.dev).

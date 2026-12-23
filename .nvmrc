@@ -1,3 +1,1 @@
-# Node version for local development and CI
-# Next.js 16 requires Node 18+; 20 LTS recommended
-20
+22

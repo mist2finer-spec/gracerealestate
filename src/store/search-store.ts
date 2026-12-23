@@ -1,6 +1,14 @@
 "use client";
 
-import { create } from "zustand";
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
 import { persist } from "zustand/middleware";
 import {
   SEED_PROPERTIES,
@@ -8,6 +16,7 @@ import {
   PropertyListing,
   SupportedState,
   SiteContent,
+  SiteData,
   Agent,
   GuidePageContent,
   GuideSectionContent,
@@ -17,10 +26,9 @@ import {
 
 export type SearchTab = "for-sale" | "for-rent";
 export type ListingFilter = "all" | "for-sale" | "for-rent" | "new";
-
-// Admin auth — for demo only. In production, replace with NextAuth + DB.
-const ADMIN_PASSWORD = "estata-admin-2024";
-const ADMIN_SESSION_KEY = "estata-admin-session";
+export type AdminTab = "listings" | "agents" | "content" | "inquiries";
+/** Where the admin's latest edits stand relative to the server. */
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 interface SearchState {
   // ============ Public site state ============
@@ -63,19 +71,32 @@ interface SearchState {
   // Admin view state
   adminOpen: boolean;
   setAdminOpen: (open: boolean) => void;
-  // Which admin panel tab is active: "listings" or "content"
-  adminTab: "listings" | "agents" | "content";
-  setAdminTab: (t: "listings" | "agents" | "content") => void;
+  // Which admin panel tab is active
+  adminTab: AdminTab;
+  setAdminTab: (t: AdminTab) => void;
 
-  // ============ Admin auth ============
+  // ============ Admin auth (session lives in an httpOnly cookie) ============
   isAdmin: boolean;
-  login: (password: string) => boolean;
-  logout: () => void;
+  setIsAdmin: (isAdmin: boolean) => void;
+  login: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => Promise<void>;
+
+  // ============ Server sync ============
+  saveStatus: SaveStatus;
+  saveError: string | null;
+  setSaveStatus: (status: SaveStatus, error?: string | null) => void;
+  /** Bumped to ask the sync layer to retry a failed save. */
+  saveRequest: number;
+  requestSave: () => void;
+  /** Replace the editable data with a copy loaded from the server. */
+  hydrateSiteData: (data: SiteData) => void;
 
   // ============ Property CRUD (admin) ============
   addProperty: (p: Omit<PropertyListing, "id">) => string;
   updateProperty: (id: string, patch: Partial<PropertyListing>) => void;
   deleteProperty: (id: string) => void;
+  /** Remove every placeholder listing that shipped with the site. */
+  removeSampleProperties: () => void;
   resetToSeed: () => void;
 
   // ============ Site content editing (admin) ============
@@ -125,7 +146,15 @@ function genId() {
   return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export const useSearchStore = create<SearchState>()(
+export type SearchStore = ReturnType<typeof createSearchStore>;
+
+/**
+ * One store per page load, created with the data the server rendered with.
+ * (A module-level singleton would render the seed on the server instead of
+ * the saved content, and would be shared between requests.)
+ */
+export function createSearchStore(initial: SiteData) {
+  return createStore<SearchState>()(
   persist(
     (set, get) => ({
       // ============ Public state ============
@@ -135,22 +164,10 @@ export const useSearchStore = create<SearchState>()(
       priceRange: "any",
       listingFilter: "all",
 
-      // Seed with NY/NJ demo properties
-      properties: SEED_PROPERTIES,
-
-      // Seed with default editable content
-      siteContent: cloneContent(SEED_SITE_CONTENT),
-
-      // Guide tab enabled state — all enabled by default
-      guideTabEnabled: {
-        sell: true,
-        buy: true,
-        rent: true,
-        mortgage: true,
-        "townhouse-condo": true,
-        "real-estate-info": true,
-        "town-school-info": true,
-      },
+      // Editable data — comes from the server
+      properties: initial.properties,
+      siteContent: initial.siteContent,
+      guideTabEnabled: initial.guideTabEnabled,
       toggleGuideTab: (slug) =>
         set((state) => ({
           guideTabEnabled: {
@@ -194,27 +211,48 @@ export const useSearchStore = create<SearchState>()(
       setAdminTab: (t) => set({ adminTab: t }),
 
       // ============ Admin auth ============
-      isAdmin:
-        typeof window !== "undefined" &&
-        sessionStorage.getItem(ADMIN_SESSION_KEY) === "1",
+      isAdmin: false,
+      setIsAdmin: (isAdmin) => set({ isAdmin }),
 
-      login: (password) => {
-        if (password === ADMIN_PASSWORD) {
-          if (typeof window !== "undefined") {
-            sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+      login: async (password) => {
+        try {
+          const res = await fetch("/api/admin/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok || !body.ok) {
+            return { ok: false, error: body.error || "Sign in failed." };
           }
           set({ isAdmin: true });
-          return true;
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Could not reach the server." };
         }
-        return false;
       },
 
-      logout: () => {
-        if (typeof window !== "undefined") {
-          sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      logout: async () => {
+        try {
+          await fetch("/api/admin/logout", { method: "POST" });
+        } catch {
+          // The cookie expires on its own; still leave admin mode locally.
         }
         set({ isAdmin: false, adminOpen: false });
       },
+
+      // ============ Server sync ============
+      saveStatus: "idle",
+      saveError: null,
+      setSaveStatus: (saveStatus, saveError = null) => set({ saveStatus, saveError }),
+      saveRequest: 0,
+      requestSave: () => set((state) => ({ saveRequest: state.saveRequest + 1 })),
+      hydrateSiteData: (data) =>
+        set({
+          properties: data.properties,
+          siteContent: data.siteContent,
+          guideTabEnabled: data.guideTabEnabled,
+        }),
 
       // ============ CRUD ============
       addProperty: (p) => {
@@ -251,7 +289,18 @@ export const useSearchStore = create<SearchState>()(
         }));
       },
 
-      resetToSeed: () => set({ properties: SEED_PROPERTIES }),
+      removeSampleProperties: () =>
+        set((state) => {
+          const removed = new Set(
+            state.properties.filter((p) => p.sample).map((p) => p.id)
+          );
+          return {
+            properties: state.properties.filter((p) => !p.sample),
+            favorites: state.favorites.filter((f) => !removed.has(f)),
+          };
+        }),
+
+      resetToSeed: () => set({ properties: SEED_PROPERTIES.map((p) => ({ ...p })) }),
 
       // ============ Site content editing ============
       updateSiteContent: (patch) =>
@@ -472,39 +521,71 @@ export const useSearchStore = create<SearchState>()(
         }),
     }),
     {
-      // Bumped to v3 because buyer guide content was completely rewritten.
-      // Old v2 data has empty buyer sections which caused /buy page to render
-      // blank. Bumping the key invalidates the old cache so the fresh
-      // SEED_SITE_CONTENT loads with full buyer guide content.
-      name: "grace-choi-storage-v4",
-      // Persist favorites + properties + siteContent + guideTabEnabled
-      partialize: (state) => ({
-        favorites: state.favorites,
-        properties: state.properties,
-        siteContent: state.siteContent,
-        guideTabEnabled: state.guideTabEnabled,
-      }),
-      // Merge function: if persisted siteContent is missing the new `guides`
-      // field (old data), fall back to the seed's guides so the page doesn't crash.
-      merge: (persisted, current) => {
-        const p = persisted as Partial<SearchState>;
-        const mergedSiteContent = p.siteContent
-          ? {
-              ...current.siteContent,
-              ...p.siteContent,
-              // Ensure guides always exists (fall back to seed if missing)
-              guides: p.siteContent.guides ?? current.siteContent.guides,
-            }
-          : current.siteContent;
-        return {
-          ...current,
-          ...p,
-          siteContent: mergedSiteContent,
-        };
-      },
+      // Only the visitor's own favorites live in the browser. Listings and
+      // site content are stored on the server.
+      name: "grace-choi-favorites-v1",
+      partialize: (state) => ({ favorites: state.favorites }),
+      // Rehydrated after mount (see SiteProviders) so server and client
+      // render the same HTML first.
+      skipHydration: true,
     }
   )
-);
+  );
+}
+
+// ------------------------------------------------------------------
+// Provider + hook
+// ------------------------------------------------------------------
+const StoreContext = createContext<SearchStore | null>(null);
+
+// In the browser there is exactly one store; event handlers reach it through
+// useSearchStore.getState() without needing a hook.
+let clientStore: SearchStore | null = null;
+
+export function SearchStoreProvider({
+  initial,
+  children,
+}: {
+  initial: SiteData;
+  children: ReactNode;
+}) {
+  const [store] = useState(() => createSearchStore(initial));
+  // Registered before any click can happen; handlers are the only callers.
+  useEffect(() => {
+    clientStore = store;
+    return () => {
+      if (clientStore === store) clientStore = null;
+    };
+  }, [store]);
+  return createElement(StoreContext.Provider, { value: store }, children);
+}
+
+export function useSearchStoreApi(): SearchStore {
+  const store = useContext(StoreContext);
+  if (!store) throw new Error("useSearchStore must be used inside <SearchStoreProvider>");
+  return store;
+}
+
+const identity = (s: SearchState) => s;
+
+function useBoundStore(): SearchState;
+function useBoundStore<T>(selector: (state: SearchState) => T): T;
+function useBoundStore<T>(selector?: (state: SearchState) => T) {
+  const store = useSearchStoreApi();
+  return useStore(store, (selector ?? identity) as (state: SearchState) => T);
+}
+
+function requireClientStore(): StoreApi<SearchState> {
+  if (!clientStore) {
+    throw new Error("useSearchStore.getState() is only available in the browser");
+  }
+  return clientStore;
+}
+
+export const useSearchStore = Object.assign(useBoundStore, {
+  getState: () => requireClientStore().getState(),
+  setState: (partial: Partial<SearchState>) => requireClientStore().setState(partial),
+});
 
 // Re-export for convenience
 export type { PropertyListing, SupportedState, SiteContent, Agent, GuidePageContent, GuideSectionContent };

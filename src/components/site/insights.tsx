@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowRight, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useSearchStore } from "@/store/search-store";
-import { toast } from "sonner";
+import { SafeImage } from "./safe-image";
 
 const CATEGORY_COLORS: Record<string, string> = {
   "Market Trends": "bg-primary/10 text-primary",
@@ -16,9 +17,9 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export function Insights() {
   const insights = useSearchStore((s) => s.siteContent.insights);
-  const handleClick = (title: string) => {
-    toast("Opening article", { description: title });
-  };
+  const guideTabEnabled = useSearchStore((s) => s.guideTabEnabled);
+  const allHref =
+    guideTabEnabled["real-estate-info"] !== false ? "/real-estate-info" : "/#guides";
 
   return (
     <section id="insights" className="bg-secondary/30 py-16 sm:py-20">
@@ -35,13 +36,11 @@ export function Insights() {
               {insights.description}
             </p>
           </div>
-          <Button
-            variant="outline"
-            className="shrink-0"
-            onClick={() => toast("Browse all articles", { description: "200+ guides available." })}
-          >
-            {insights.allArticlesButton}
-            <ArrowRight className="ml-2 h-4 w-4" />
+          <Button asChild variant="outline" className="shrink-0">
+            <Link href={allHref}>
+              {insights.allArticlesButton}
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </Link>
           </Button>
         </div>
 
@@ -49,15 +48,13 @@ export function Insights() {
           {insights.articles.map((post) => (
             <Card
               key={post.id}
-              className="group cursor-pointer overflow-hidden p-0 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
-              onClick={() => handleClick(post.title)}
+              className="group relative overflow-hidden p-0 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
             >
               <div className="relative aspect-[16/10] overflow-hidden">
-                <img
+                <SafeImage
                   src={post.image}
-                  alt={post.title}
+                  alt=""
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  loading="lazy"
                 />
                 <div className="absolute left-3 top-3">
                   <Badge className={`${CATEGORY_COLORS[post.category]} hover:opacity-90`}>
@@ -66,23 +63,41 @@ export function Insights() {
                 </div>
               </div>
               <div className="p-5">
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span>{post.date}</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    {post.readTime}
-                  </span>
-                </div>
-                <h3 className="mt-2 font-display text-lg font-bold leading-snug transition-colors group-hover:text-primary">
-                  {post.title}
+                {(post.date || post.readTime) && (
+                  <div className="mb-2 flex items-center gap-3 text-xs text-muted-foreground">
+                    {post.date && <span>{post.date}</span>}
+                    {post.readTime && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        {post.readTime}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <h3 className="font-display text-lg font-bold leading-snug transition-colors group-hover:text-primary">
+                  {post.href ? (
+                    <Link
+                      href={post.href}
+                      className="after:absolute after:inset-0 after:content-['']"
+                      {...(/^https?:\/\//.test(post.href)
+                        ? { target: "_blank", rel: "noopener noreferrer" }
+                        : {})}
+                    >
+                      {post.title}
+                    </Link>
+                  ) : (
+                    post.title
+                  )}
                 </h3>
                 <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
                   {post.excerpt}
                 </p>
-                <div className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
-                  Read article
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-                </div>
+                {post.href && (
+                  <div className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    Read more
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                  </div>
+                )}
               </div>
             </Card>
           ))}

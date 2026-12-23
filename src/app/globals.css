@@ -118,6 +118,18 @@
     font-feature-settings: "cv11", "ss01";
     font-variation-settings: "opsz" 32;
   }
+  html {
+    scroll-behavior: smooth;
+  }
+  /* Keep in-page anchors (#listings, #inquiry…) clear of the sticky header */
+  section[id] {
+    scroll-margin-top: 4.5rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
   /* Hide scrollbar utility */
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

@@ -1,6 +1,7 @@
 import { GuidePageLayout } from "@/components/site/guide-page-layout";
 
 export const metadata = {
+  alternates: { canonical: "/rent" },
   title: "Rent Guide — Grace Choi Real Estate NY/NJ",
   description: "Everything renters need to know about leasing in NY and NJ.",
 };

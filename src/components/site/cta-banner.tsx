@@ -1,13 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowRight, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSearchStore } from "@/store/search-store";
-import { toast } from "sonner";
 
 export function CTABanner() {
   const cta = useSearchStore((s) => s.siteContent.cta);
   const openInquiry = useSearchStore((s) => s.openInquiry);
+  const sellGuideEnabled = useSearchStore((s) => s.guideTabEnabled.sell !== false);
 
   return (
     <section className="bg-background py-16 sm:py-20">
@@ -32,28 +33,21 @@ export function CTABanner() {
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button
                   size="lg"
-                  onClick={() => {
-                    openInquiry();
-                    toast("Opening inquiry form", {
-                      description: "Tell us about your property and we'll be in touch.",
-                    });
-                  }}
+                  onClick={() => openInquiry()}
                 >
                   {cta.primaryButton}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background"
-                  onClick={() =>
-                    toast("Pricing guide ready", {
-                      description: "Check your downloads.",
-                    })
-                  }
-                >
-                  {cta.secondaryButton}
-                </Button>
+                {sellGuideEnabled && cta.secondaryButton && (
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="outline"
+                    className="border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background"
+                  >
+                    <Link href="/sell">{cta.secondaryButton}</Link>
+                  </Button>
+                )}
               </div>
             </div>
 

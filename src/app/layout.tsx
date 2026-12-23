@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { Inter, Playfair_Display, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster as SonnerToaster } from "@/components/ui/sonner";
-import { Toaster } from "@/components/ui/toaster";
+import { SiteProviders } from "@/components/site/site-providers";
+import { getSiteData, renderWithCurrentData } from "@/lib/server/site-data";
+import { SITE_NAME, siteUrl } from "@/lib/site-url";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -22,46 +24,78 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
+const DESCRIPTION =
+  "Homes, condos, and townhouses for sale and rent across Bergen County and the New York / New Jersey area — with buyer and seller guides, closing-cost calculators, and a 70-town school directory. English · 한국어.";
+
 export const metadata: Metadata = {
-  title: "Grace Choi — Find Your Next Home | Real Estate Made Simple",
-  description:
-    "Browse thousands of homes, condos, land, and commercial properties for sale or rent across New York and New Jersey. Connect with trusted local agents and find your next place with Grace Choi.",
+  metadataBase: new URL(siteUrl()),
+  title: "Grace Choi Real Estate — Homes in Bergen County & NY/NJ",
+  description: DESCRIPTION,
   keywords: [
-    "real estate",
-    "homes for sale",
-    "condos",
-    "land for sale",
-    "commercial real estate",
-    "find an agent",
-    "Grace Choi",
+    "Bergen County real estate",
+    "NJ homes for sale",
     "NY real estate",
-    "NJ real estate",
+    "Fort Lee real estate",
+    "Korean real estate agent NJ",
+    "뉴저지 부동산",
+    "버겐카운티 부동산",
+    "Grace Choi",
   ],
   authors: [{ name: "Grace Choi" }],
+  alternates: { canonical: "/" },
   openGraph: {
-    title: "Grace Choi — Find Your Next Home",
-    description: "Real estate made simple. Browse homes, condos, land, and commercial properties across NY and NJ.",
-    siteName: "Grace Choi Real Estate",
+    title: "Grace Choi Real Estate — Homes in Bergen County & NY/NJ",
+    description: DESCRIPTION,
+    siteName: SITE_NAME,
     type: "website",
+    locale: "en_US",
+    url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Grace Choi — Find Your Next Home",
-    description: "Real estate made simple. NY & NJ.",
+    title: "Grace Choi Real Estate",
+    description: DESCRIPTION,
   },
 };
 
-export default function RootLayout({
+// Prerendered pages are refreshed when the admin saves; this is the safety net.
+export const revalidate = 300;
+
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  await renderWithCurrentData();
+  const data = await getSiteData();
+  const { footer } = data.siteContent;
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "RealEstateAgent",
+    name: SITE_NAME,
+    url: siteUrl(),
+    telephone: footer.phone || undefined,
+    email: footer.email || undefined,
+    areaServed: [
+      { "@type": "AdministrativeArea", name: "Bergen County, New Jersey" },
+      { "@type": "State", name: "New Jersey" },
+      { "@type": "State", name: "New York" },
+    ],
+    knowsLanguage: ["en", "ko"],
+  };
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body
         className={`${inter.variable} ${playfair.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
-        {children}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
+        <SiteProviders initial={data}>{children}</SiteProviders>
         <SonnerToaster richColors position="top-right" />
-        <Toaster />
       </body>
     </html>
   );
